@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import type { CategoriaProducto, EstacionPreparacion, Modificador, Producto, Sucursal } from "@hangar421/shared";
-import { seccionDeInsumo } from "@hangar421/shared";
 import { apiFetch } from "@/lib/api";
 
 /**
@@ -13,14 +12,8 @@ import { apiFetch } from "@/lib/api";
  *
  * `producto` null = alta; con producto = edición (nombre, precio base, categoría, subcategoría,
  * estación y modificadores; el precio por sucursal se sigue manejando aparte).
- *
- * En la alta también se captura la RECETA (qué insumos descuenta del inventario cada venta) y, si
- * es bebida con leche, los gramos de leche; se puede partir de la receta de otro producto. Así el
- * producto nace descontando inventario desde la primera venta, sin pasos aparte.
+ * La receta va aparte, en ERP → 📖 Recetario: al crear un producto se abre ahí directo.
  */
-
-interface InsumoReceta { id: string; nombre: string; unidadMedida: string; esPreparacion?: boolean; activo?: boolean }
-interface FilaReceta { insumoId: string; cantidad: string }
 export function PanelProducto({ empresaId, producto, categorias, sucursales, sucursalActivaId, onCerrar, onGuardado, onCategoriaCreada }: {
   empresaId: string;
   producto: Producto | null;
@@ -28,7 +21,8 @@ export function PanelProducto({ empresaId, producto, categorias, sucursales, suc
   sucursales: Sucursal[];
   sucursalActivaId: string;
   onCerrar: () => void;
-  onGuardado: () => void;
+  /** Con el id del producto si es una alta (para ir directo a su receta en el Recetario). */
+  onGuardado: (nuevoId?: string) => void;
   onCategoriaCreada: () => void;
 }) {
   const edicion = producto !== null;
@@ -45,43 +39,6 @@ export function PanelProducto({ empresaId, producto, categorias, sucursales, suc
   const [nuevoMod, setNuevoMod] = useState<{ nombre: string; tipo: "SELECCION_UNICA" | "MULTIPLE"; obligatorio: boolean; opciones: { nombre: string; precioExtra: string }[] } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Receta y leche (solo en la alta; en edición se usa el botón "Receta" de la lista).
-  const [insumos, setInsumos] = useState<InsumoReceta[]>([]);
-  const [otrosProductos, setOtrosProductos] = useState<{ id: string; nombre: string; categoriaNombre: string }[]>([]);
-  const [receta, setReceta] = useState<FilaReceta[]>([]);
-  const [buscarInsumo, setBuscarInsumo] = useState("");
-  const [copiarDe, setCopiarDe] = useState("");
-  const [leche, setLeche] = useState({ base: "", coldFoam: "" });
-  useEffect(() => {
-    if (edicion) return;
-    apiFetch<InsumoReceta[]>(`/inventario/insumos?empresaId=${empresaId}`)
-      .then((l) => setInsumos(l.filter((i) => i.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))))
-      .catch(() => setInsumos([]));
-    apiFetch<(Producto & { categoria?: { nombre: string } })[]>(`/catalogo/productos?empresaId=${empresaId}`)
-      .then((l) => setOtrosProductos(l.filter((p) => p.activo !== false).map((p) => ({ id: p.id, nombre: p.nombre, categoriaNombre: categorias.find((c) => c.id === p.categoriaId)?.nombre ?? "" })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))))
-      .catch(() => setOtrosProductos([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edicion, empresaId]);
-
-  async function copiarReceta(productoId: string) {
-    setCopiarDe(productoId);
-    if (!productoId) return;
-    try {
-      const items = await apiFetch<{ insumoId: string; cantidad: string | number }[]>(`/inventario/productos/${productoId}/receta`);
-      setReceta(items.map((i) => ({ insumoId: i.insumoId, cantidad: String(Number(i.cantidad)) })));
-      const p = await apiFetch<any[]>(`/catalogo/productos?empresaId=${empresaId}`).then((l) => l.find((x) => x.id === productoId)).catch(() => null);
-      if (p) setLeche({ base: p.lecheBase != null ? String(Number(p.lecheBase)) : "", coldFoam: p.lecheConColdFoam != null ? String(Number(p.lecheConColdFoam)) : "" });
-    } catch {
-      setError("No se pudo copiar la receta de ese producto");
-    }
-  }
-
-  function agregarInsumo(id: string) {
-    if (!id || receta.some((r) => r.insumoId === id)) return;
-    setReceta((r) => [...r, { insumoId: id, cantidad: "" }]);
-    setBuscarInsumo("");
-  }
 
   // Si la lista de sucursales llega después de abrir el panel, el "todas" inicial se completa.
   useEffect(() => { if (!edicion) setEnVenta(new Set(sucursales.map((s) => s.id))); }, [sucursales, edicion]);
@@ -146,8 +103,6 @@ export function PanelProducto({ empresaId, producto, categorias, sucursales, suc
         });
         await apiFetch(`/catalogo/productos/${producto.id}/modificadores`, { method: "PUT", body: JSON.stringify({ modificadorIds: modsSeleccionados }) });
       } else {
-        const filas = receta.filter((r) => r.insumoId && Number(r.cantidad) > 0);
-        if (receta.some((r) => !(Number(r.cantidad) > 0))) { setError("Pon la cantidad de cada insumo de la receta (o quítalo)"); setGuardando(false); return; }
         const creado = await apiFetch<{ id: string }>("/catalogo/productos", {
           method: "POST",
           body: JSON.stringify({
@@ -158,19 +113,8 @@ export function PanelProducto({ empresaId, producto, categorias, sucursales, suc
             sucursalIds: sucursales.length > 0 ? [...enVenta] : undefined,
           }),
         });
-        // Receta y leche del producto recién creado: desde la primera venta descuenta inventario.
-        if (filas.length > 0) {
-          await apiFetch(`/inventario/productos/${creado.id}/receta`, {
-            method: "POST",
-            body: JSON.stringify({ items: filas.map((r) => ({ insumoId: r.insumoId, cantidad: Number(r.cantidad) })) }),
-          });
-        }
-        if (leche.base || leche.coldFoam) {
-          await apiFetch(`/catalogo/productos/${creado.id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ lecheBase: leche.base === "" ? null : Number(leche.base), lecheConColdFoam: leche.coldFoam === "" ? null : Number(leche.coldFoam) }),
-          });
-        }
+        onGuardado(creado.id);
+        return;
       }
       onGuardado();
     } catch (e: any) {
@@ -283,49 +227,6 @@ export function PanelProducto({ empresaId, producto, categorias, sucursales, suc
             <button onClick={crearModificador} style={{ background: "var(--h421-navy)", color: "#fff", padding: "6px 12px", fontSize: 12 }}>Guardar modificador</button>
             <button onClick={() => setNuevoMod(null)} style={{ background: "var(--h421-gray-200)", padding: "6px 10px", fontSize: 12 }}>Cancelar</button>
           </div>
-        </div>
-      )}
-
-      {!edicion && (
-        <div style={{ border: "1px solid var(--h421-gray-200)", borderRadius: 10, padding: 10, marginBottom: 10 }}>
-          <div style={{ ...etiqueta, marginTop: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <span>🧾 Receta — lo que descuenta del inventario cada venta ({receta.length})</span>
-          </div>
-          <select value={copiarDe} onChange={(e) => copiarReceta(e.target.value)} style={input}>
-            <option value="">Copiar la receta de otro producto (opcional)…</option>
-            {otrosProductos.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.categoriaNombre ? ` · ${p.categoriaNombre}` : ""}</option>)}
-          </select>
-          {receta.map((r, i) => {
-            const ins = insumos.find((x) => x.id === r.insumoId);
-            return (
-              <div key={r.insumoId} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
-                <span style={{ flex: 2, fontSize: 13 }}>{ins?.nombre ?? "Insumo"}{ins?.esPreparacion ? " (preparación)" : ""}</span>
-                <input type="number" min={0} step="any" placeholder="Cantidad" value={r.cantidad}
-                  onChange={(e) => setReceta((rs) => rs.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))}
-                  style={{ ...input, flex: 1, marginBottom: 0 }} />
-                <span style={{ width: 54, fontSize: 12, color: "var(--h421-gray-400)" }}>{ins?.unidadMedida ?? ""}</span>
-                <button onClick={() => setReceta((rs) => rs.filter((_, j) => j !== i))} style={{ background: "var(--h421-red-bg)", color: "var(--h421-red-texto)", padding: "0 10px", fontSize: 12 }}>✕</button>
-              </div>
-            );
-          })}
-          <input placeholder="+ Agregar insumo (busca: leche, café, vaso, tapa…)" value={buscarInsumo} onChange={(e) => setBuscarInsumo(e.target.value)} style={{ ...input, marginTop: 4 }} />
-          {buscarInsumo.trim() && (
-            <div style={{ maxHeight: 170, overflowY: "auto", border: "1px solid var(--h421-gray-200)", borderRadius: 8, marginBottom: 8 }}>
-              {insumos.filter((i) => `${i.nombre} ${seccionDeInsumo(i)}`.toLowerCase().includes(buscarInsumo.trim().toLowerCase()) && !receta.some((r) => r.insumoId === i.id)).slice(0, 40).map((i) => (
-                <div key={i.id} onClick={() => agregarInsumo(i.id)} style={{ padding: "7px 10px", cursor: "pointer", fontSize: 13, borderBottom: "1px solid var(--h421-gray-200)" }}>
-                  <strong>{i.nombre}</strong> <span style={{ color: "var(--h421-gray-400)" }}>· {seccionDeInsumo(i)} · {i.unidadMedida}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          <div style={{ ...etiqueta }}>🥛 Gramos de leche (solo bebidas con leche; vacío = la decide la opción de leche)</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <input type="number" min={0} placeholder="Leche normal (g)" value={leche.base} onChange={(e) => setLeche((l) => ({ ...l, base: e.target.value }))} style={input} />
-            <input type="number" min={0} placeholder="Con cold foam (g)" value={leche.coldFoam} onChange={(e) => setLeche((l) => ({ ...l, coldFoam: e.target.value }))} style={input} />
-          </div>
-          <p style={{ fontSize: 12, color: "var(--h421-gray-400)", margin: 0 }}>
-            No olvides vaso, tapa y popote (fríos: de plástico; calientes: de cartón). La receta se puede ajustar después con el botón «Receta».
-          </p>
         </div>
       )}
 

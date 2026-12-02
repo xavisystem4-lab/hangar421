@@ -3,40 +3,21 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CategoriaProducto, Producto, Sucursal } from "@hangar421/shared";
 import { apiFetch } from "@/lib/api";
-import { OpcionesInsumo } from "@/components/PanelPreparaciones";
 import { useAuthCrm } from "@/lib/authClient";
 import { useSucursalActiva } from "@/store/sucursalActiva";
 import { filtrarProductos } from "@/lib/catalogoFiltro";
 import { PanelProducto } from "@/components/PanelProducto";
-import { LecheDeBebida } from "@/components/LecheDeBebida";
-
-interface Insumo { id: string; nombre: string; unidadMedida: string; esPreparacion?: boolean }
-interface RecetaItemDto { id: string; insumoId: string; cantidad: string; insumo: { nombre: string; unidadMedida: string } }
-/** Receta de UNA opción de modificador: lo que consume cuando el cliente elige esa opción. */
-interface RecetaOpcionDto {
-  opcionId: string;
-  opcion: string;
-  activo: boolean;
-  modificadorId: string;
-  modificador: string;
-  receta: { insumoId: string; nombre: string; unidadMedida: string; cantidad: number }[];
-}
+import { useRouter } from "next/navigation";
 
 export default function CatalogoPage() {
   const { contexto } = useAuthCrm();
+  const router = useRouter();
   const { seleccion } = useSucursalActiva();
   const [categorias, setCategorias] = useState<CategoriaProducto[]>([]);
   const [productos, setProductos] = useState<Producto[]>([]);
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [sucursalId, setSucursalId] = useState<string>("");
 
-  const [insumos, setInsumos] = useState<Insumo[]>([]);
-  const [productoReceta, setProductoReceta] = useState<Producto | null>(null);
-  const [receta, setReceta] = useState<RecetaItemDto[]>([]);
-  const [recetaOpciones, setRecetaOpciones] = useState<RecetaOpcionDto[]>([]);
-  /** Alta por opción: {opcionId: {insumoId, cantidad}}. */
-  const [nuevoPorOpcion, setNuevoPorOpcion] = useState<Record<string, { insumoId: string; cantidad: string }>>({});
-  const [nuevoItem, setNuevoItem] = useState({ insumoId: "", cantidad: "" });
 
   // Panel lateral de alta/edición de producto (mismos datos que pide la terminal: categoría,
   // nombre, precio, estación, modificadores). `undefined` = cerrado, `null` = alta, Producto = edición.
@@ -95,12 +76,10 @@ export default function CatalogoPage() {
   }, [contexto]);
 
   function abrirAlta() {
-    setProductoReceta(null);
     setPanelProducto(null);
   }
 
   function abrirEdicion(p: Producto) {
-    setProductoReceta(null);
     setPanelProducto(p);
   }
 
@@ -121,61 +100,9 @@ export default function CatalogoPage() {
     cargar(sucursalId);
   }
 
-  async function abrirReceta(p: Producto) {
-    setPanelProducto(undefined);
-    setProductoReceta(p);
-    // Los insumos se piden al abrir la receta (antes nunca se cargaban y el panel siempre
-    // decía "No hay insumos dados de alta" aunque sí los hubiera).
-    const [items, lista] = await Promise.all([
-      apiFetch<RecetaItemDto[]>(`/inventario/productos/${p.id}/receta`),
-      contexto ? apiFetch<Insumo[]>(`/inventario/insumos?empresaId=${contexto.usuario.empresaId}`).catch(() => [] as Insumo[]) : Promise.resolve([] as Insumo[]),
-    ]);
-    setReceta(items);
-    apiFetch<RecetaOpcionDto[]>(`/inventario/productos/${p.id}/receta-modificadores`)
-      .then(setRecetaOpciones)
-      .catch(() => setRecetaOpciones([]));
-    setInsumos(lista);
-    setNuevoItem((n) => ({ ...n, insumoId: n.insumoId || lista[0]?.id || "" }));
-  }
-
-  async function agregarItemReceta() {
-    if (!productoReceta || !nuevoItem.insumoId || !nuevoItem.cantidad) return;
-    await apiFetch(`/inventario/productos/${productoReceta.id}/receta`, {
-      method: "POST",
-      body: JSON.stringify({ items: [{ insumoId: nuevoItem.insumoId, cantidad: Number(nuevoItem.cantidad) }] }),
-    });
-    setNuevoItem((n) => ({ ...n, cantidad: "" }));
-    const items = await apiFetch<RecetaItemDto[]>(`/inventario/productos/${productoReceta.id}/receta`);
-    setReceta(items);
-  }
-
-  /** Guarda la receta completa de una opción (el endpoint reemplaza la lista de esa opción). */
-  async function guardarRecetaOpcion(opcionId: string, items: { insumoId: string; cantidad: number }[]) {
-    await apiFetch(`/inventario/opciones/${opcionId}/receta`, { method: "POST", body: JSON.stringify({ items }) });
-    if (!productoReceta) return;
-    setRecetaOpciones(await apiFetch<RecetaOpcionDto[]>(`/inventario/productos/${productoReceta.id}/receta-modificadores`));
-  }
-
-  async function agregarAOpcion(o: RecetaOpcionDto) {
-    const borrador = nuevoPorOpcion[o.opcionId];
-    const insumoId = borrador?.insumoId || insumos[0]?.id;
-    const cantidad = Number(borrador?.cantidad);
-    if (!insumoId || !(cantidad > 0)) return;
-    const items = [
-      ...o.receta.filter((r) => r.insumoId !== insumoId).map((r) => ({ insumoId: r.insumoId, cantidad: r.cantidad })),
-      { insumoId, cantidad },
-    ];
-    await guardarRecetaOpcion(o.opcionId, items);
-    setNuevoPorOpcion((n) => ({ ...n, [o.opcionId]: { insumoId: "", cantidad: "" } }));
-  }
-
-  async function quitarDeOpcion(o: RecetaOpcionDto, insumoId: string) {
-    await guardarRecetaOpcion(o.opcionId, o.receta.filter((r) => r.insumoId !== insumoId).map((r) => ({ insumoId: r.insumoId, cantidad: r.cantidad })));
-  }
-
-  async function quitarItemReceta(id: string) {
-    await apiFetch(`/inventario/receta/${id}`, { method: "DELETE" });
-    setReceta((r) => r.filter((x) => x.id !== id));
+  /** La receta vive en su propio módulo (📖 Recetario). */
+  function abrirReceta(p: Producto) {
+    router.push(`/recetario?producto=${p.id}`);
   }
 
   return (
@@ -187,7 +114,7 @@ export default function CatalogoPage() {
         <button onClick={abrirAlta} style={{ background: "var(--h421-green)", color: "#fff", padding: "10px 16px" }}>+ Nuevo producto</button>
       </div>
 
-      <div className="h421-grid-2col" style={{ display: "grid", gridTemplateColumns: productoReceta || panelProducto !== undefined ? "1.6fr 1fr" : "1fr", gap: 16, alignItems: "start" }}>
+      <div className="h421-grid-2col" style={{ display: "grid", gridTemplateColumns: panelProducto !== undefined ? "1.6fr 1fr" : "1fr", gap: 16, alignItems: "start" }}>
         <div>
           {/* Barra de herramientas: botones de categoría arriba y buscador debajo. */}
           <div className="card" style={{ marginBottom: 16 }}>
@@ -237,7 +164,7 @@ export default function CatalogoPage() {
                 {grupos.map(({ cat, items }) => (
                   <FilasCategoria key={cat.id} nombre={cat.nombre} total={items.length} mostrarEncabezado={!filtroCategoria}>
                     {items.map((p) => (
-                      <tr key={p.id} style={{ borderBottom: "1px solid var(--h421-gray-200)", background: productoReceta?.id === p.id || panelProducto?.id === p.id ? "var(--h421-gray-50)" : "transparent" }}>
+                      <tr key={p.id} style={{ borderBottom: "1px solid var(--h421-gray-200)", background: panelProducto?.id === p.id ? "var(--h421-gray-50)" : "transparent" }}>
                         <td style={{ padding: 8 }}>
                           <strong>{p.nombre}</strong>
                           {p.subcategoria && <div style={{ fontSize: 12, color: "var(--h421-gray-400)" }}>{p.subcategoria}</div>}
@@ -266,7 +193,7 @@ export default function CatalogoPage() {
                         <td style={{ padding: 8 }}>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             <button onClick={() => abrirReceta(p)} style={{ background: "var(--h421-navy)", color: "#fff", padding: "6px 10px", fontSize: 12 }}>
-                              Receta
+                              📖 Receta
                             </button>
                             <button onClick={() => abrirEdicion(p)} style={{ background: "var(--h421-gray-50)", padding: "6px 10px", fontSize: 12 }}>
                               Editar
@@ -305,109 +232,11 @@ export default function CatalogoPage() {
             sucursales={sucursales}
             sucursalActivaId={sucursalId}
             onCerrar={() => setPanelProducto(undefined)}
-            onGuardado={() => { setPanelProducto(undefined); cargar(sucursalId); }}
+            onGuardado={(nuevoId) => { setPanelProducto(undefined); if (nuevoId) router.push(`/recetario?producto=${nuevoId}`); else cargar(sucursalId); }}
             onCategoriaCreada={() => cargar(sucursalId)}
           />
         )}
 
-        {productoReceta && (
-          <div className="card" style={{ position: "sticky", top: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 style={{ marginTop: 0 }}>Receta — {productoReceta.nombre}</h3>
-              <button onClick={() => setProductoReceta(null)} style={{ background: "none", color: "var(--h421-gray-400)" }}>✕</button>
-            </div>
-            <p style={{ fontSize: 12, color: "var(--h421-gray-400)", marginTop: -6 }}>
-              Las cantidades definidas aquí se descuentan solas del inventario cada vez que se vende este producto.
-            </p>
-
-            {receta.length === 0 && <p style={{ color: "var(--h421-gray-400)", fontSize: 13 }}>Sin ingredientes definidos todavía.</p>}
-            {receta.map((r) => (
-              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 0", borderBottom: "1px solid var(--h421-gray-200)", fontSize: 14 }}>
-                <span>{r.insumo.nombre} — {r.cantidad} {r.insumo.unidadMedida}</span>
-                <button onClick={() => quitarItemReceta(r.id)} style={{ background: "var(--h421-red-bg)", color: "var(--h421-red-texto)", padding: "4px 8px", fontSize: 12 }}>Quitar</button>
-              </div>
-            ))}
-
-            {insumos.length === 0 ? (
-              <p style={{ fontSize: 13, color: "var(--h421-gray-400)", marginTop: 10 }}>
-                No hay insumos dados de alta — créalos primero en <strong>Inventario</strong>.
-              </p>
-            ) : (
-              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                <select value={nuevoItem.insumoId} onChange={(e) => setNuevoItem((n) => ({ ...n, insumoId: e.target.value }))} style={{ flex: 2, padding: 8 }}>
-                  <OpcionesInsumo insumos={insumos} />
-                </select>
-                <input placeholder="Cantidad" type="number" value={nuevoItem.cantidad} onChange={(e) => setNuevoItem((n) => ({ ...n, cantidad: e.target.value }))}
-                  style={{ flex: 1, padding: 8, borderRadius: 8, border: "1px solid var(--h421-gray-200)" }} />
-                <button onClick={agregarItemReceta} style={{ background: "var(--h421-green)", color: "#fff", padding: "0 14px" }}>+</button>
-              </div>
-            )}
-
-            {recetaOpciones.some((o) => /leche/i.test(o.modificador)) && (
-              <LecheDeBebida
-                producto={productoReceta}
-                onGuardado={(p) => {
-                  setProductoReceta(p);
-                  setProductos((lista) => lista.map((x) => (x.id === p.id ? { ...x, ...p } : x)));
-                }}
-              />
-            )}
-
-            {/* Receta POR OPCIÓN de modificador: así un Latte no tiene que listar las cinco
-                leches (si las lista, cada venta descuenta las cinco). Aquí se dice qué consume
-                cada opción y se descuenta solo la que eligió el cliente. */}
-            {recetaOpciones.length > 0 && (
-              <div style={{ marginTop: 22, borderTop: "2px solid var(--h421-gray-200)", paddingTop: 14 }}>
-                <h4 style={{ margin: "0 0 4px" }}>Según lo que elija el cliente</h4>
-                <p style={{ fontSize: 12, color: "var(--h421-gray-400)", margin: "0 0 10px" }}>
-                  Lo que consume cada opción de los modificadores de este producto. Se descuenta <strong>solo la opción elegida</strong>, además de la receta de arriba.
-                  Ejemplo: en el modificador <em>Tipo de leche</em>, la opción <em>Avena</em> → 240 ml de Leche-Avena.
-                </p>
-                {[...new Set(recetaOpciones.map((o) => o.modificadorId))].map((modId) => {
-                  const opciones = recetaOpciones.filter((o) => o.modificadorId === modId);
-                  return (
-                    <div key={modId} style={{ marginBottom: 14 }}>
-                      <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{opciones[0].modificador}</div>
-                      {opciones.map((o) => (
-                        <div key={o.opcionId} style={{ border: "1px solid var(--h421-gray-200)", borderRadius: 8, padding: 8, marginBottom: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                            {o.opcion}{o.activo ? "" : " (dada de baja)"}
-                            {o.receta.length === 0 && <span style={{ color: "var(--h421-gray-400)", fontWeight: 400 }}> — sin insumo asignado</span>}
-                          </div>
-                          {o.receta.map((r) => (
-                            <div key={r.insumoId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, padding: "3px 0" }}>
-                              <span>{r.nombre} — {r.cantidad} {r.unidadMedida}</span>
-                              <button onClick={() => quitarDeOpcion(o, r.insumoId)} style={{ background: "var(--h421-red-bg)", color: "var(--h421-red-texto)", padding: "2px 8px", fontSize: 12 }}>Quitar</button>
-                            </div>
-                          ))}
-                          {insumos.length > 0 && (
-                            <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                              <select
-                                value={nuevoPorOpcion[o.opcionId]?.insumoId ?? ""}
-                                onChange={(e) => setNuevoPorOpcion((n) => ({ ...n, [o.opcionId]: { insumoId: e.target.value, cantidad: n[o.opcionId]?.cantidad ?? "" } }))}
-                                style={{ flex: 2, padding: 6, fontSize: 13 }}
-                              >
-                                <option value="">Insumo…</option>
-                                <OpcionesInsumo insumos={insumos} />
-                              </select>
-                              <input
-                                placeholder="Cantidad" type="number"
-                                value={nuevoPorOpcion[o.opcionId]?.cantidad ?? ""}
-                                onChange={(e) => setNuevoPorOpcion((n) => ({ ...n, [o.opcionId]: { insumoId: n[o.opcionId]?.insumoId ?? "", cantidad: e.target.value } }))}
-                                style={{ flex: 1, padding: 6, borderRadius: 8, border: "1px solid var(--h421-gray-200)", fontSize: 13 }}
-                              />
-                              <button onClick={() => agregarAOpcion(o)} style={{ background: "var(--h421-green)", color: "#fff", padding: "0 12px" }}>+</button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );
