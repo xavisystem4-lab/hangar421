@@ -38,6 +38,17 @@ export interface RecetasDisponibles {
    * ingredientes, no la preparación.
    */
   porPreparacion?: Record<string, LineaReceta[]>;
+  /**
+   * Receta de una opción PROPIA de un producto (clave `claveOpcionProducto(productoId, opcionId)`).
+   * Si existe, MANDA sobre la receta general de la opción solo en ese producto: cambiar «Leche
+   * de avena» en el Matcha ya no cambia el Latte ni los demás que usan la misma opción.
+   */
+  porOpcionProducto?: Record<string, LineaReceta[]>;
+}
+
+/** Clave de `porOpcionProducto`. */
+export function claveOpcionProducto(productoId: string, opcionModificadorId: string): string {
+  return `${productoId}|${opcionModificadorId}`;
 }
 
 /** Hasta cuántos niveles se abre una preparación dentro de otra (una salsa dentro de un relleno). */
@@ -120,7 +131,10 @@ export function consumoDeVenta(items: ItemParaConsumo[], recetas: RecetasDisponi
       for (const r of abrir([{ insumoId: item.leche.insumoPorOmision, cantidad: item.leche.gramos }])) sumar(r.insumoId, r.cantidad, item.cantidad);
     }
     for (const m of item.modificadores ?? []) {
-      let lineas = recetas.porOpcion[m.opcionModificadorId] ?? [];
+      let lineas =
+        recetas.porOpcionProducto?.[claveOpcionProducto(item.productoId, m.opcionModificadorId)] ??
+        recetas.porOpcion[m.opcionModificadorId] ??
+        [];
       if (item.leche && item.leche.opcionIds.includes(m.opcionModificadorId)) lineas = conLeche(lineas, item.leche.gramos);
       for (const r of abrir(lineas)) sumar(r.insumoId, r.cantidad, item.cantidad);
     }
@@ -163,6 +177,7 @@ export function agruparRecetas(
   filasProducto: { productoId: string; insumoId: string; cantidad: number }[],
   filasOpcion: { opcionModificadorId: string; insumoId: string; cantidad: number }[],
   filasPreparacion: { preparacionId: string; insumoId: string; cantidad: number }[] = [],
+  filasOpcionProducto: { productoId: string; opcionModificadorId: string; insumoId: string; cantidad: number }[] = [],
 ): RecetasDisponibles {
   const porProducto: Record<string, LineaReceta[]> = {};
   const porOpcion: Record<string, LineaReceta[]> = {};
@@ -170,5 +185,9 @@ export function agruparRecetas(
   for (const f of filasProducto) (porProducto[f.productoId] ??= []).push({ insumoId: f.insumoId, cantidad: Number(f.cantidad) });
   for (const f of filasOpcion) (porOpcion[f.opcionModificadorId] ??= []).push({ insumoId: f.insumoId, cantidad: Number(f.cantidad) });
   for (const f of filasPreparacion) (porPreparacion[f.preparacionId] ??= []).push({ insumoId: f.insumoId, cantidad: Number(f.cantidad) });
-  return { porProducto, porOpcion, porPreparacion };
+  const porOpcionProducto: Record<string, LineaReceta[]> = {};
+  for (const f of filasOpcionProducto) {
+    (porOpcionProducto[claveOpcionProducto(f.productoId, f.opcionModificadorId)] ??= []).push({ insumoId: f.insumoId, cantidad: Number(f.cantidad) });
+  }
+  return { porProducto, porOpcion, porPreparacion, porOpcionProducto };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Producto } from "@hangar421/shared";
+import type { Modificador, Producto } from "@hangar421/shared";
 import { apiFetch } from "@/lib/api";
 import { OpcionesInsumo } from "@/components/PanelPreparaciones";
 import { LecheDeBebida } from "@/components/LecheDeBebida";
@@ -10,6 +10,10 @@ import { LecheDeBebida } from "@/components/LecheDeBebida";
  * Receta de un producto (ERP → 📖 Recetario): lo que descuenta del inventario cada venta, los
  * gramos de leche de las bebidas y lo que consume cada opción de sus modificadores. Se puede
  * partir de la receta de otro producto («Copiar de…»).
+ *
+ * Lo que consume una opción (Tipo de leche → Avena) se edita AQUÍ solo para este producto: antes
+ * cambiaba la receta general de la opción y con ella todos los productos que la usan (reporte de
+ * Antonio). Mientras un producto no tenga receta propia de una opción, usa la general.
  */
 
 interface Insumo { id: string; nombre: string; unidadMedida: string; esPreparacion?: boolean; costoUnitario?: string | number }
@@ -21,7 +25,11 @@ interface RecetaOpcionDto {
   activo: boolean;
   modificadorId: string;
   modificador: string;
+  /** true: este producto tiene su propia receta para la opción (no la general). */
+  propia?: boolean;
+  /** Lo que se descuenta EN ESTE producto al elegir la opción. */
   receta: { insumoId: string; nombre: string; unidadMedida: string; cantidad: number }[];
+  recetaGeneral?: { insumoId: string; nombre: string; unidadMedida: string; cantidad: number }[];
 }
 
 const dinero = (n: number) => `$${n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -43,6 +51,10 @@ export function PanelReceta({ empresaId, producto, productos, insumos, onCerrar,
   const [copiando, setCopiando] = useState(false);
   const [copiarDe, setCopiarDe] = useState("");
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const [modificadores, setModificadores] = useState<Modificador[]>([]);
+  const [modsDelProducto, setModsDelProducto] = useState<string[]>([]);
+  const [guardandoMods, setGuardandoMods] = useState(false);
+  const [verMods, setVerMods] = useState(false);
 
   async function recargar() {
     const [items, opciones] = await Promise.all([
@@ -54,8 +66,15 @@ export function PanelReceta({ empresaId, producto, productos, insumos, onCerrar,
   }
 
   useEffect(() => {
+    if (!empresaId) return;
+    apiFetch<Modificador[]>(`/catalogo/modificadores?empresaId=${empresaId}`).then(setModificadores).catch(() => undefined);
+  }, [empresaId]);
+
+  useEffect(() => {
     setMensaje(null);
     setCopiarDe("");
+    setVerMods(false);
+    setModsDelProducto(producto.modificadores?.map((m) => m.id) ?? []);
     recargar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [producto.id]);
@@ -98,9 +117,28 @@ export function PanelReceta({ empresaId, producto, productos, insumos, onCerrar,
     }
   }
 
+  /** Guarda lo que consume la opción SOLO en este producto (`[]` = volver a la receta general). */
   async function guardarRecetaOpcion(opcionId: string, items: { insumoId: string; cantidad: number }[]) {
-    await apiFetch(`/inventario/opciones/${opcionId}/receta`, { method: "POST", body: JSON.stringify({ items }) });
-    setRecetaOpciones(await apiFetch<RecetaOpcionDto[]>(`/inventario/productos/${producto.id}/receta-modificadores`));
+    setRecetaOpciones(await apiFetch<RecetaOpcionDto[]>(`/inventario/productos/${producto.id}/opciones/${opcionId}/receta`, {
+      method: "POST", body: JSON.stringify({ items }),
+    }));
+    onCambio();
+  }
+
+  /** Qué modificadores pregunta el producto (Tipo de leche, Jarabe…): sin ellos no hay qué descontar. */
+  async function alternarModificador(id: string) {
+    const nuevos = modsDelProducto.includes(id) ? modsDelProducto.filter((x) => x !== id) : [...modsDelProducto, id];
+    setGuardandoMods(true);
+    try {
+      await apiFetch(`/catalogo/productos/${producto.id}/modificadores`, { method: "PUT", body: JSON.stringify({ modificadorIds: nuevos }) });
+      setModsDelProducto(nuevos);
+      await recargar();
+      onCambio({ ...producto, modificadores: modificadores.filter((m) => nuevos.includes(m.id)) });
+    } catch (e: any) {
+      setMensaje(e?.message ?? "No se pudieron guardar los modificadores.");
+    } finally {
+      setGuardandoMods(false);
+    }
   }
 
   async function agregarAOpcion(o: RecetaOpcionDto) {
@@ -114,7 +152,10 @@ export function PanelReceta({ empresaId, producto, productos, insumos, onCerrar,
   }
 
   async function quitarDeOpcion(o: RecetaOpcionDto, insumoId: string) {
-    await guardarRecetaOpcion(o.opcionId, o.receta.filter((r) => r.insumoId !== insumoId).map((r) => ({ insumoId: r.insumoId, cantidad: r.cantidad })));
+    const restantes = o.receta.filter((r) => r.insumoId !== insumoId).map((r) => ({ insumoId: r.insumoId, cantidad: r.cantidad }));
+    // Una lista vacía significa «volver a la receta general» (ver definirRecetaOpcionDeProducto).
+    if (restantes.length === 0 && !confirm("Si quitas el último insumo, esta opción vuelve a usar la receta general en este producto. ¿Continuar?")) return;
+    await guardarRecetaOpcion(o.opcionId, restantes);
   }
 
   const costoDe = (insumoId: string) => Number(insumos.find((i) => i.id === insumoId)?.costoUnitario ?? 0) || 0;
@@ -184,13 +225,46 @@ export function PanelReceta({ empresaId, producto, productos, insumos, onCerrar,
         <LecheDeBebida producto={producto} onGuardado={(p) => onCambio(p)} />
       )}
 
+      {/* Modificadores que pregunta el producto: sin «Tipo de leche» o «Jarabe» no hay qué descontar. */}
+      <div style={{ marginTop: 22, borderTop: "2px solid var(--h421-gray-200)", paddingTop: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <h4 style={{ margin: 0 }}>Qué le pregunta al cliente</h4>
+          <button onClick={() => setVerMods((v) => !v)} style={{ background: "var(--h421-gray-50)", padding: "4px 10px", fontSize: 12 }}>
+            {verMods ? "Listo" : "✏️ Cambiar"}
+          </button>
+        </div>
+        <p style={{ fontSize: 12, color: "var(--h421-gray-400)", margin: "4px 0 8px" }}>
+          {modsDelProducto.length === 0
+            ? "No pregunta nada. Si lleva leche o jarabe, agrega «Tipo de leche» o «Jarabe» para que se descuente lo que elija el cliente."
+            : modificadores.filter((m) => modsDelProducto.includes(m.id)).map((m) => m.nombre).join(" · ")}
+        </p>
+        {verMods && (
+          <div style={{ maxHeight: 240, overflowY: "auto", border: "1px solid var(--h421-gray-200)", borderRadius: 8, opacity: guardandoMods ? 0.6 : 1 }}>
+            {modificadores.map((m) => {
+              const activo = modsDelProducto.includes(m.id);
+              return (
+                <label key={m.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "7px 10px", borderBottom: "1px solid var(--h421-gray-200)", cursor: "pointer", background: activo ? "var(--h421-gray-50)" : "transparent" }}>
+                  <input type="checkbox" checked={activo} disabled={guardandoMods} onChange={() => alternarModificador(m.id)} style={{ marginTop: 3 }} />
+                  <span style={{ fontSize: 13 }}>
+                    <strong>{m.nombre}</strong>
+                    <div style={{ color: "var(--h421-gray-400)", fontSize: 12 }}>{m.opciones.map((o) => o.nombre).join(", ")}</div>
+                  </span>
+                </label>
+              );
+            })}
+            {modificadores.length === 0 && <p style={{ fontSize: 13, color: "var(--h421-gray-400)", padding: 10, margin: 0 }}>No hay modificadores dados de alta (se crean en Catálogo).</p>}
+          </div>
+        )}
+      </div>
+
       {/* Receta POR OPCIÓN de modificador: se descuenta solo la opción que eligió el cliente. */}
       {recetaOpciones.length > 0 && (
-        <div style={{ marginTop: 22, borderTop: "2px solid var(--h421-gray-200)", paddingTop: 14 }}>
+        <div style={{ marginTop: 18, borderTop: "2px solid var(--h421-gray-200)", paddingTop: 14 }}>
           <h4 style={{ margin: "0 0 4px" }}>Según lo que elija el cliente</h4>
           <p style={{ fontSize: 12, color: "var(--h421-gray-400)", margin: "0 0 10px" }}>
-            Lo que consume cada opción de los modificadores. Se descuenta <strong>solo la opción elegida</strong>, además de la receta de arriba.
-            Ejemplo: <em>Tipo de leche → Avena</em> → 240 ml de Leche-Avena.
+            Lo que consume cada opción <strong>en este producto</strong>. Se descuenta solo la opción elegida, además de la receta de arriba.
+            Lo que cambies aquí <strong>solo cambia {producto.nombre}</strong>; los demás productos no se tocan.
+            {esBebidaConLeche && <> Los gramos de leche los manda «Leche de la bebida».</>}
           </p>
           {[...new Set(recetaOpciones.map((o) => o.modificadorId))].map((modId) => {
             const opciones = recetaOpciones.filter((o) => o.modificadorId === modId);
@@ -198,10 +272,22 @@ export function PanelReceta({ empresaId, producto, productos, insumos, onCerrar,
               <div key={modId} style={{ marginBottom: 14 }}>
                 <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>{opciones[0].modificador}</div>
                 {opciones.map((o) => (
-                  <div key={o.opcionId} style={{ border: "1px solid var(--h421-gray-200)", borderRadius: 8, padding: 8, marginBottom: 8 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                      {o.opcion}{o.activo ? "" : " (dada de baja)"}
-                      {o.receta.length === 0 && <span style={{ color: "var(--h421-gray-400)", fontWeight: 400 }}> — sin insumo asignado</span>}
+                  <div key={o.opcionId} style={{ border: `1px solid ${o.propia ? "var(--h421-amber)" : "var(--h421-gray-200)"}`, borderRadius: 8, padding: 8, marginBottom: 8 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600 }}>
+                        {o.opcion}{o.activo ? "" : " (dada de baja)"}
+                        {o.receta.length === 0 && <span style={{ color: "var(--h421-gray-400)", fontWeight: 400 }}> — sin insumo asignado</span>}
+                      </span>
+                      {o.propia ? (
+                        <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: "var(--h421-amber-texto)" }}>Solo en este producto</span>
+                          <button title="Volver a usar la receta general de esta opción"
+                            onClick={() => { if (confirm(`¿Volver a la receta general de «${o.opcion}» en ${producto.nombre}?`)) guardarRecetaOpcion(o.opcionId, []); }}
+                            style={{ background: "var(--h421-gray-50)", padding: "2px 8px", fontSize: 11 }}>↺ General</button>
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: 11, color: "var(--h421-gray-400)" }}>Receta general</span>
+                      )}
                     </div>
                     {o.receta.map((r) => (
                       <div key={r.insumoId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, padding: "3px 0" }}>
@@ -214,7 +300,7 @@ export function PanelReceta({ empresaId, producto, productos, insumos, onCerrar,
                         <select value={nuevoPorOpcion[o.opcionId]?.insumoId ?? ""}
                           onChange={(e) => setNuevoPorOpcion((n) => ({ ...n, [o.opcionId]: { insumoId: e.target.value, cantidad: n[o.opcionId]?.cantidad ?? "" } }))}
                           style={{ flex: 2, padding: 6, fontSize: 13 }}>
-                          <option value="">Insumo…</option>
+                          <option value="">{o.receta.length ? "Agregar o cambiar insumo…" : "Insumo…"}</option>
                           <OpcionesInsumo insumos={insumos} />
                         </select>
                         <input placeholder="Cantidad" type="number" value={nuevoPorOpcion[o.opcionId]?.cantidad ?? ""}

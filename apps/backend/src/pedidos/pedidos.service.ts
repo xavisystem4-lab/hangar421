@@ -1081,10 +1081,14 @@ export class PedidosService {
     const porOmisionIds = await this.opcionesObligatoriasFaltantes(item.productoId, elegidas);
     const opcionIds = [...elegidas, ...porOmisionIds];
     const hayOpciones = opcionIds.length > 0;
-    const [recetaProducto, recetaOpciones, producto, opciones] = await Promise.all([
+    const [recetaProducto, recetaOpciones, recetaOpcionesPropias, producto, opciones] = await Promise.all([
       this.prisma.recetaItem.findMany({ where: { productoId: item.productoId } }),
       hayOpciones
         ? this.prisma.recetaOpcion.findMany({ where: { opcionModificadorId: { in: opcionIds } } })
+        : Promise.resolve([] as { insumoId: string; cantidad: any; opcionModificadorId: string }[]),
+      // Recetas de opción propias de ESTE producto: mandan sobre la receta general de la opción.
+      hayOpciones
+        ? this.prisma.recetaOpcionProducto.findMany({ where: { productoId: item.productoId, opcionModificadorId: { in: opcionIds } } })
         : Promise.resolve([] as { insumoId: string; cantidad: any; opcionModificadorId: string }[]),
       // Leche por bebida. Se carga aunque no haya opciones: una bebida con leche vendida sin
       // elegir leche descuenta la leche por omisión (pedidos de DiDi que llegan sin opciones).
@@ -1119,7 +1123,7 @@ export class PedidosService {
     // Preparaciones de la casa (cold foam) que aparezcan en esas recetas: se descuentan sus
     // ingredientes. Se cargan por niveles solo las que hacen falta.
     const recetaPreparaciones: { preparacionId: string; insumoId: string; cantidad: any }[] = [];
-    let porRevisar = [...new Set([...recetaProducto, ...recetaOpciones].map((r) => r.insumoId))];
+    let porRevisar = [...new Set([...recetaProducto, ...recetaOpciones, ...recetaOpcionesPropias].map((r) => r.insumoId))];
     const vistos = new Set<string>();
     for (let nivel = 0; nivel < 5 && porRevisar.length > 0; nivel++) {
       porRevisar.forEach((id) => vistos.add(id));
@@ -1135,6 +1139,7 @@ export class PedidosService {
         recetaProducto.map((r) => ({ productoId: item.productoId, insumoId: r.insumoId, cantidad: Number(r.cantidad) })),
         recetaOpciones.map((r) => ({ opcionModificadorId: r.opcionModificadorId, insumoId: r.insumoId, cantidad: Number(r.cantidad) })),
         recetaPreparaciones.map((r) => ({ preparacionId: r.preparacionId, insumoId: r.insumoId, cantidad: Number(r.cantidad) })),
+        recetaOpcionesPropias.map((r) => ({ productoId: item.productoId, opcionModificadorId: r.opcionModificadorId, insumoId: r.insumoId, cantidad: Number(r.cantidad) })),
       ),
     );
   }

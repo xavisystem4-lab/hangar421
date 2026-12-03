@@ -91,6 +91,7 @@ export async function actualizarInsumoLocal(
       );
       await db.runAsync("UPDATE recetas SET cantidad = cantidad * ? WHERE insumo_id = ?", factor, id);
       await db.runAsync("UPDATE recetas_opcion SET cantidad = cantidad * ? WHERE insumo_id = ?", factor, id);
+      await db.runAsync("UPDATE recetas_opcion_producto SET cantidad = cantidad * ? WHERE insumo_id = ?", factor, id);
       await db.runAsync("UPDATE recetas_preparacion SET cantidad = cantidad * ? WHERE insumo_id = ?", factor, id);
       await db.runAsync("UPDATE recetas_preparacion SET cantidad = cantidad / ? WHERE preparacion_id = ?", factor, id);
     }

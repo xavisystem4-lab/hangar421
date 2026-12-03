@@ -16,6 +16,7 @@ function crearServicio(
     leche?: Record<string, number | null>;
     opciones?: { id: string; nombre: string; grupo: string }[];
     gruposObligatorios?: { nombre: string; tipo: string; opciones: { id: string; orden: number }[] }[];
+    propias?: { productoId: string; opcionModificadorId: string; insumoId: string; cantidad: number }[];
   } = {},
 ) {
   const prisma = {
@@ -51,6 +52,13 @@ function crearServicio(
         Promise.resolve(recetasOpcion.filter((r) => where.opcionModificadorId.in.includes(r.opcionModificadorId))),
       ),
     },
+    recetaOpcionProducto: {
+      findMany: jest.fn(({ where }: any) =>
+        Promise.resolve(
+          (extra.propias ?? []).filter((r) => r.productoId === where.productoId && where.opcionModificadorId.in.includes(r.opcionModificadorId)),
+        ),
+      ),
+    },
     recetaPreparacion: {
       findMany: jest.fn(({ where }: any) =>
         Promise.resolve(recetasPreparacion.filter((r) => where.preparacionId.in.includes(r.preparacionId))),
@@ -79,6 +87,15 @@ describe("consumo de un renglón de venta", () => {
       { insumoId: "vaso", cantidad: 1 },
     ]);
     expect(consumo.find((c: any) => c.insumoId === "leche-entera")).toBeUndefined();
+  });
+
+  it("una receta de opción propia del producto manda solo en ese producto", async () => {
+    const propias = [{ productoId: "matcha", opcionModificadorId: "op-avena", insumoId: "leche-avena-barista", cantidad: 200 }];
+    const { service } = crearServicio([], [LECHE_AVENA], [], { propias });
+    const matcha = await (service as any).consumoDeItem({ productoId: "matcha", cantidad: 1, modificadores: [{ opcionModificadorId: "op-avena" }] });
+    expect(matcha).toEqual([{ insumoId: "leche-avena-barista", cantidad: 200 }]);
+    const latte = await (service as any).consumoDeItem({ productoId: "latte", cantidad: 1, modificadores: [{ opcionModificadorId: "op-avena" }] });
+    expect(latte).toEqual([{ insumoId: "leche-avena", cantidad: 240 }]);
   });
 
   it("multiplica por la cantidad del renglón", async () => {
