@@ -525,11 +525,12 @@ model Producto {
   empresa   Empresa           @relation(fields: [empresaId], references: [id])
   categoria CategoriaProducto @relation(fields: [categoriaId], references: [id])
 
-  sucursales    ProductoSucursal[]
-  modificadores ProductoModificador[]
-  receta        RecetaItem[]
-  pedidoItems   PedidoItem[]
-  solicitudes   SolicitudProducto[]
+  sucursales     ProductoSucursal[]
+  modificadores  ProductoModificador[]
+  receta         RecetaItem[]
+  recetaOpciones RecetaOpcionProducto[]
+  pedidoItems    PedidoItem[]
+  solicitudes    SolicitudProducto[]
 
   @@index([empresaId])
   @@index([categoriaId])
@@ -580,6 +581,7 @@ model OpcionModificador {
   modificador             Modificador             @relation(fields: [modificadorId], references: [id])
   pedidoItemModificadores PedidoItemModificador[]
   recetas                 RecetaOpcion[]
+  recetasPorProducto      RecetaOpcionProducto[]
 
   @@index([modificadorId])
   @@map("opciones_modificador")
@@ -1127,6 +1129,7 @@ model Insumo {
   secciones               InsumoSeccion[]
   compras                 CompraInsumo[]
   recetasOpcion           RecetaOpcion[]
+  recetasOpcionProducto   RecetaOpcionProducto[]
   // Si es preparación: sus ingredientes.
   ingredientesPreparacion RecetaPreparacion[]    @relation("PreparacionIngredientes")
   // Preparaciones en las que se usa este insumo.
@@ -1700,6 +1703,26 @@ model RecetaOpcion {
   @@unique([opcionModificadorId, insumoId])
   @@index([insumoId])
   @@map("receta_opciones")
+}
+
+/// Receta de una opción PROPIA de un producto: cuando existe, manda sobre RecetaOpcion solo en
+/// ese producto (cambiar «Leche de avena» en el Matcha no toca el Latte). Sin filas aquí el
+/// producto usa la receta general de la opción.
+model RecetaOpcionProducto {
+  id                  String  @id @default(uuid())
+  productoId          String
+  opcionModificadorId String
+  insumoId            String
+  cantidad            Decimal @db.Decimal(10, 4)
+
+  producto          Producto          @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  opcionModificador OpcionModificador @relation(fields: [opcionModificadorId], references: [id], onDelete: Cascade)
+  insumo            Insumo            @relation(fields: [insumoId], references: [id])
+
+  @@unique([productoId, opcionModificadorId, insumoId])
+  @@index([opcionModificadorId])
+  @@index([insumoId])
+  @@map("receta_opciones_producto")
 }
 
 // Última vez que alguien cambió en el ERP algo que las tablets tienen copiado (catálogo, precios,

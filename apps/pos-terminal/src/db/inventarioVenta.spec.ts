@@ -10,7 +10,8 @@ function baseFalsa(filas: Record<string, any[]> = {}) {
   return {
     db: {
       getAllAsync: jest.fn(async (sql: string) =>
-        sql.includes("FROM recetas_preparacion") ? filas.preparacion ?? []
+        sql.includes("FROM recetas_opcion_producto") ? filas.propia ?? []
+          : sql.includes("FROM recetas_preparacion") ? filas.preparacion ?? []
           : sql.includes("FROM recetas_opcion") ? filas.opcion ?? [] : filas.producto ?? []),
       runAsync: jest.fn(async (sql: string, ...params: any[]) => { ejecutados.push({ sql, params }); }),
       withTransactionAsync: jest.fn(async (fn: any) => fn()),
@@ -29,12 +30,22 @@ describe("recetasParaConsumo", () => {
       porProducto: [{ productoId: "latte", insumoId: "cafe", cantidad: 20 }],
       porOpcion: [{ opcionModificadorId: "avena", insumoId: "leche-avena", cantidad: 240 }],
       porPreparacion: [],
+      porOpcionProducto: [],
     });
+  });
+
+  it("trae la receta de opción propia del producto", async () => {
+    const { db } = baseFalsa({
+      opcion: [{ opcion_modificador_id: "avena", insumo_id: "leche-avena", cantidad: 240 }],
+      propia: [{ producto_id: "matcha", opcion_modificador_id: "avena", insumo_id: "leche-avena-barista", cantidad: 200 }],
+    });
+    const r = await recetasParaConsumo(db, ["matcha"], ["avena"]);
+    expect(r.porOpcionProducto).toEqual([{ productoId: "matcha", opcionModificadorId: "avena", insumoId: "leche-avena-barista", cantidad: 200 }]);
   });
 
   it("sin productos ni opciones no consulta nada", async () => {
     const { db } = baseFalsa();
-    await expect(recetasParaConsumo(db, [], [])).resolves.toEqual({ porProducto: [], porOpcion: [], porPreparacion: [] });
+    await expect(recetasParaConsumo(db, [], [])).resolves.toEqual({ porProducto: [], porOpcion: [], porPreparacion: [], porOpcionProducto: [] });
     expect(db.getAllAsync).not.toHaveBeenCalled();
   });
 });

@@ -808,6 +808,24 @@ export const MIGRACIONES: Migracion[] = [
       `);
     },
   },
+  {
+    version: 26,
+    nombre: "recetas_opcion_producto",
+    up: async (db) => {
+      // Receta de una opción PROPIA de un producto (ERP → Recetario): manda sobre
+      // `recetas_opcion` solo en ese producto. Copia de solo lectura, como las demás recetas.
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS recetas_opcion_producto (
+          producto_id TEXT NOT NULL,
+          opcion_modificador_id TEXT NOT NULL,
+          insumo_id TEXT NOT NULL,
+          cantidad REAL NOT NULL,
+          PRIMARY KEY (producto_id, opcion_modificador_id, insumo_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_recetas_opcion_producto_insumo ON recetas_opcion_producto(insumo_id);
+      `);
+    },
+  },
 ];
 
 /** Corre, en orden, toda migración con `version` mayor a la ya aplicada — cada una dentro de su

@@ -299,7 +299,7 @@ export async function descontarInventarioDeVenta(
   // Leche por bebida: cada hoja de receta dice cuánta leche lleva (menos con cold foam o shot), y
   // si no eligieron leche se descuenta la entera por omisión.
   const leche = await lecheParaConsumo(db, productoIds, opcionIds);
-  if (recetas.porProducto.length === 0 && recetas.porOpcion.length === 0 && Object.keys(leche.porProducto).length === 0) return;
+  if (recetas.porProducto.length === 0 && recetas.porOpcion.length === 0 && (recetas.porOpcionProducto ?? []).length === 0 && Object.keys(leche.porProducto).length === 0) return;
   const consumo = consumoDeVenta(
     items.map((i, idx) => {
       const elegidas = (i.modificadores ?? []).map((m) => ({ opcionModificadorId: m.opcionModificadorId }));
@@ -317,7 +317,7 @@ export async function descontarInventarioDeVenta(
         ),
       };
     }),
-    agruparRecetas(recetas.porProducto, recetas.porOpcion, recetas.porPreparacion ?? []),
+    agruparRecetas(recetas.porProducto, recetas.porOpcion, recetas.porPreparacion ?? [], recetas.porOpcionProducto ?? []),
   );
   await descontarConsumoLocal(db, consumo, sucursalId, ventaId);
 }

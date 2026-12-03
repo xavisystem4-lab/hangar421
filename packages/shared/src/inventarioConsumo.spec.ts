@@ -134,3 +134,42 @@ describe("opcionesObligatoriasPorOmision", () => {
     expect(opcionesObligatoriasPorOmision([conApagada], [])).toEqual(["fria"]);
   });
 });
+
+describe("receta de opción propia de un producto", () => {
+  // Reporte de Antonio: cambiar «Avena» en un producto la cambiaba en todos los que la usan.
+  const recetas = agruparRecetas(
+    [
+      { productoId: "latte", insumoId: "cafe", cantidad: 20 },
+      { productoId: "matcha", insumoId: "matcha", cantidad: 4 },
+    ],
+    [{ opcionModificadorId: "avena", insumoId: "leche-avena", cantidad: 240 }],
+    [],
+    [{ productoId: "matcha", opcionModificadorId: "avena", insumoId: "leche-avena-barista", cantidad: 200 }],
+  );
+
+  it("en el producto con receta propia manda la suya", () => {
+    expect(consumoDeVenta([{ productoId: "matcha", cantidad: 1, modificadores: [{ opcionModificadorId: "avena" }] }], recetas)).toEqual([
+      { insumoId: "leche-avena-barista", cantidad: 200 },
+      { insumoId: "matcha", cantidad: 4 },
+    ]);
+  });
+
+  it("los demás productos siguen con la receta general de la opción", () => {
+    expect(consumoDeVenta([{ productoId: "latte", cantidad: 1, modificadores: [{ opcionModificadorId: "avena" }] }], recetas)).toEqual([
+      { insumoId: "cafe", cantidad: 20 },
+      { insumoId: "leche-avena", cantidad: 240 },
+    ]);
+  });
+
+  it("la leche por bebida también ajusta la receta propia", () => {
+    expect(
+      consumoDeVenta(
+        [{ productoId: "matcha", cantidad: 1, modificadores: [{ opcionModificadorId: "avena" }], leche: { gramos: 180, opcionIds: ["avena"] } }],
+        recetas,
+      ),
+    ).toEqual([
+      { insumoId: "leche-avena-barista", cantidad: 180 },
+      { insumoId: "matcha", cantidad: 4 },
+    ]);
+  });
+});

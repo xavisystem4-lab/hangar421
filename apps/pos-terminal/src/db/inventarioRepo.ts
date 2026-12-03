@@ -307,6 +307,8 @@ export interface RecetasRemotas {
   porOpcion: { opcionModificadorId: string; insumoId: string; cantidad: number }[];
   /** Preparaciones de la casa (cold foam), por UNA unidad de la preparación. */
   porPreparacion?: { preparacionId: string; insumoId: string; cantidad: number }[];
+  /** Receta de opción propia de un producto (manda sobre `porOpcion` en ese producto). */
+  porOpcionProducto?: { productoId: string; opcionModificadorId: string; insumoId: string; cantidad: number }[];
 }
 
 /** Reemplaza las recetas guardadas con las del ERP (copia de solo lectura, como el catálogo). */
@@ -325,6 +327,16 @@ export async function upsertRecetas(db: SQLiteDatabase, recetas: RecetasRemotas)
         "INSERT OR REPLACE INTO recetas_opcion (opcion_modificador_id, insumo_id, cantidad) VALUES (?, ?, ?)",
         r.opcionModificadorId, r.insumoId, Number(r.cantidad) || 0,
       );
+    }
+    // Un ERP anterior no manda recetas propias por producto: entonces no se tocan.
+    if (recetas.porOpcionProducto) {
+      await db.runAsync("DELETE FROM recetas_opcion_producto");
+      for (const r of recetas.porOpcionProducto) {
+        await db.runAsync(
+          "INSERT OR REPLACE INTO recetas_opcion_producto (producto_id, opcion_modificador_id, insumo_id, cantidad) VALUES (?, ?, ?, ?)",
+          r.productoId, r.opcionModificadorId, r.insumoId, Number(r.cantidad) || 0,
+        );
+      }
     }
     // Un ERP anterior no manda preparaciones: entonces no se tocan las que ya hubiera.
     if (recetas.porPreparacion) {
@@ -446,8 +458,15 @@ export async function recetasParaConsumo(
         ...opcionIds,
       )
     : [];
+  const porOpcionProducto = productoIds.length && opcionIds.length
+    ? await db.getAllAsync<{ producto_id: string; opcion_modificador_id: string; insumo_id: string; cantidad: number }>(
+        `SELECT producto_id, opcion_modificador_id, insumo_id, cantidad FROM recetas_opcion_producto
+         WHERE producto_id IN (${marcas(productoIds.length)}) AND opcion_modificador_id IN (${marcas(opcionIds.length)})`,
+        ...productoIds, ...opcionIds,
+      ).catch(() => [])
+    : [];
   // Todas las preparaciones (son pocas): la expansión en cascada necesita las anidadas también.
-  const porPreparacion = porProducto.length || porOpcion.length
+  const porPreparacion = porProducto.length || porOpcion.length || porOpcionProducto.length
     ? await db.getAllAsync<{ preparacion_id: string; insumo_id: string; cantidad: number }>(
         "SELECT preparacion_id, insumo_id, cantidad FROM recetas_preparacion",
       )
@@ -456,6 +475,9 @@ export async function recetasParaConsumo(
     porProducto: porProducto.map((r) => ({ productoId: r.producto_id, insumoId: r.insumo_id, cantidad: r.cantidad })),
     porOpcion: porOpcion.map((r) => ({ opcionModificadorId: r.opcion_modificador_id, insumoId: r.insumo_id, cantidad: r.cantidad })),
     porPreparacion: porPreparacion.map((r) => ({ preparacionId: r.preparacion_id, insumoId: r.insumo_id, cantidad: r.cantidad })),
+    porOpcionProducto: porOpcionProducto.map((r) => ({
+      productoId: r.producto_id, opcionModificadorId: r.opcion_modificador_id, insumoId: r.insumo_id, cantidad: r.cantidad,
+    })),
   };
 }
 

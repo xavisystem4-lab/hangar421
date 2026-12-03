@@ -219,6 +219,7 @@ export class InventarioService {
       await tx.$executeRaw`UPDATE "inventario_sucursal" SET "existencia" = "existencia" * ${factor}, "minimo" = "minimo" * ${factor}, "maximo" = "maximo" * ${factor} WHERE "insumoId" = ${insumoId}`;
       await tx.$executeRaw`UPDATE "receta_items" SET "cantidad" = "cantidad" * ${factor} WHERE "insumoId" = ${insumoId}`;
       await tx.$executeRaw`UPDATE "receta_opciones" SET "cantidad" = "cantidad" * ${factor} WHERE "insumoId" = ${insumoId}`;
+      await tx.$executeRaw`UPDATE "receta_opciones_producto" SET "cantidad" = "cantidad" * ${factor} WHERE "insumoId" = ${insumoId}`;
       // Como ingrediente de una preparación, igual que en cualquier receta.
       await tx.$executeRaw`UPDATE "receta_preparaciones" SET "cantidad" = "cantidad" * ${factor} WHERE "insumoId" = ${insumoId}`;
       // Si ES una preparación, su receta está escrita por UNA unidad de ella: si la unidad se hace
@@ -280,7 +281,7 @@ export class InventarioService {
   /** TODAS las recetas de la empresa, planas, para que la tablet las guarde y descuente sin
    *  conexión (ver pullEngine del POS terminal). */
   async recetasDeEmpresa(empresaId: string) {
-    const [producto, opcion] = await Promise.all([
+    const [producto, opcion, opcionProducto] = await Promise.all([
       this.prisma.recetaItem.findMany({
         where: { producto: { empresaId } },
         select: { productoId: true, insumoId: true, cantidad: true },
@@ -289,11 +290,19 @@ export class InventarioService {
         where: { opcionModificador: { modificador: { empresaId } } },
         select: { opcionModificadorId: true, insumoId: true, cantidad: true },
       }),
+      this.prisma.recetaOpcionProducto.findMany({
+        where: { producto: { empresaId } },
+        select: { productoId: true, opcionModificadorId: true, insumoId: true, cantidad: true },
+      }),
     ]);
     return {
       porProducto: producto.map((r) => ({ productoId: r.productoId, insumoId: r.insumoId, cantidad: Number(r.cantidad) })),
       porOpcion: opcion.map((r) => ({ opcionModificadorId: r.opcionModificadorId, insumoId: r.insumoId, cantidad: Number(r.cantidad) })),
       porPreparacion: await this.filasPreparacion(empresaId),
+      /** Recetas de opción propias de un producto (mandan sobre `porOpcion` en ese producto). */
+      porOpcionProducto: opcionProducto.map((r) => ({
+        productoId: r.productoId, opcionModificadorId: r.opcionModificadorId, insumoId: r.insumoId, cantidad: Number(r.cantidad),
+      })),
     };
   }
 
@@ -343,26 +352,65 @@ export class InventarioService {
     return this.prisma.recetaOpcion.findMany({ where: { opcionModificadorId }, include: { insumo: true } });
   }
 
-  /** Recetas de todas las opciones de los modificadores de un producto, para pintarlas juntas en
-   *  el ERP (Catálogo → Receta) sin una llamada por opción. */
+  /**
+   * Recetas de todas las opciones de los modificadores de un producto, para pintarlas juntas en
+   * el ERP (📖 Recetario) sin una llamada por opción. `receta` es la que se descuenta EN ESTE
+   * producto: la propia si la tiene (`propia: true`), si no la general de la opción.
+   */
   async recetaDeModificadoresDeProducto(productoId: string) {
-    const opciones = await this.prisma.opcionModificador.findMany({
-      where: { modificador: { productos: { some: { productoId } } } },
-      select: {
-        id: true, nombre: true, activo: true,
-        modificador: { select: { id: true, nombre: true } },
-        recetas: { select: { insumoId: true, cantidad: true, insumo: { select: { nombre: true, unidadMedida: true } } } },
-      },
-      orderBy: [{ modificadorId: "asc" }, { orden: "asc" }],
+    const [opciones, propias] = await Promise.all([
+      this.prisma.opcionModificador.findMany({
+        where: { modificador: { productos: { some: { productoId } } } },
+        select: {
+          id: true, nombre: true, activo: true,
+          modificador: { select: { id: true, nombre: true } },
+          recetas: { select: { insumoId: true, cantidad: true, insumo: { select: { nombre: true, unidadMedida: true } } } },
+        },
+        orderBy: [{ modificadorId: "asc" }, { orden: "asc" }],
+      }),
+      this.prisma.recetaOpcionProducto.findMany({
+        where: { productoId },
+        select: { opcionModificadorId: true, insumoId: true, cantidad: true, insumo: { select: { nombre: true, unidadMedida: true } } },
+      }),
+    ]);
+    const linea = (r: { insumoId: string; cantidad: unknown; insumo: { nombre: string; unidadMedida: string } }) => ({
+      insumoId: r.insumoId, nombre: r.insumo.nombre, unidadMedida: r.insumo.unidadMedida, cantidad: Number(r.cantidad),
     });
-    return opciones.map((o) => ({
-      opcionId: o.id,
-      opcion: o.nombre,
-      activo: o.activo,
-      modificadorId: o.modificador.id,
-      modificador: o.modificador.nombre,
-      receta: o.recetas.map((r) => ({ insumoId: r.insumoId, nombre: r.insumo.nombre, unidadMedida: r.insumo.unidadMedida, cantidad: Number(r.cantidad) })),
-    }));
+    return opciones.map((o) => {
+      const propia = propias.filter((r) => r.opcionModificadorId === o.id);
+      return {
+        opcionId: o.id,
+        opcion: o.nombre,
+        activo: o.activo,
+        modificadorId: o.modificador.id,
+        modificador: o.modificador.nombre,
+        propia: propia.length > 0,
+        receta: (propia.length > 0 ? propia : o.recetas).map(linea),
+        recetaGeneral: o.recetas.map(linea),
+      };
+    });
+  }
+
+  /**
+   * Receta de una opción SOLO para este producto (reporte de Antonio: cambiar la leche en un
+   * producto la cambiaba en todos). Reemplaza la lista completa; una lista vacía quita la receta
+   * propia y el producto vuelve a usar la general de la opción.
+   */
+  async definirRecetaOpcionDeProducto(empresaId: string, productoId: string, opcionModificadorId: string, items: { insumoId: string; cantidad: number }[]) {
+    const [producto, opcion] = await Promise.all([
+      this.prisma.producto.findUnique({ where: { id: productoId }, select: { empresaId: true } }),
+      this.prisma.opcionModificador.findUnique({ where: { id: opcionModificadorId }, select: { modificador: { select: { empresaId: true } } } }),
+    ]);
+    if (!producto || producto.empresaId !== empresaId) throw new NotFoundException("Producto no encontrado");
+    if (!opcion || opcion.modificador.empresaId !== empresaId) throw new NotFoundException("Opción no encontrada");
+    const validos = [...new Map((items ?? []).filter((i) => i.insumoId && Number(i.cantidad) > 0).map((i) => [i.insumoId, Number(i.cantidad)])).entries()];
+    await this.prisma.$transaction([
+      this.prisma.recetaOpcionProducto.deleteMany({ where: { productoId, opcionModificadorId } }),
+      ...(validos.length > 0
+        ? [this.prisma.recetaOpcionProducto.createMany({ data: validos.map(([insumoId, cantidad]) => ({ productoId, opcionModificadorId, insumoId, cantidad })) })]
+        : []),
+    ]);
+    return this.recetaDeModificadoresDeProducto(productoId);
   }
 
   eliminarItemReceta(recetaItemId: string) {

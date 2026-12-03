@@ -100,7 +100,7 @@ export const refrescarInventario = unaALaVez(async function refrescarInventario(
     erpFetch<any[]>(`/inventario/existencias?sucursalId=${sucursalId}`),
     // Un APK nuevo contra un ERP viejo todavía no tiene este endpoint: sin recetas la tablet
     // simplemente no descuenta en local y el ERP lo hace al recibir la venta, como antes.
-    erpFetch<{ porProducto: any[]; porOpcion: any[]; porPreparacion?: any[] }>(`/inventario/recetas?empresaId=${empresaId}`).catch(() => null),
+    erpFetch<{ porProducto: any[]; porOpcion: any[]; porPreparacion?: any[]; porOpcionProducto?: any[] }>(`/inventario/recetas?empresaId=${empresaId}`).catch(() => null),
   ]);
 
   await upsertInventario(
@@ -123,6 +123,11 @@ export const refrescarInventario = unaALaVez(async function refrescarInventario(
       porOpcion: (recetas.porOpcion ?? []).map((r) => ({ opcionModificadorId: r.opcionModificadorId, insumoId: r.insumoId, cantidad: Number(r.cantidad) || 0 })),
       porPreparacion: Array.isArray(recetas.porPreparacion)
         ? recetas.porPreparacion.map((r) => ({ preparacionId: r.preparacionId, insumoId: r.insumoId, cantidad: Number(r.cantidad) || 0 }))
+        : undefined,
+      porOpcionProducto: Array.isArray(recetas.porOpcionProducto)
+        ? recetas.porOpcionProducto.map((r) => ({
+            productoId: r.productoId, opcionModificadorId: r.opcionModificadorId, insumoId: r.insumoId, cantidad: Number(r.cantidad) || 0,
+          }))
         : undefined,
     });
   }

@@ -113,6 +113,19 @@ export class InventarioController {
     return this.inventario.recetaDeModificadoresDeProducto(id);
   }
 
+  /** Receta de una opción SOLO en este producto; `items: []` vuelve a la receta general. */
+  @Post("productos/:id/opciones/:opcionId/receta")
+  @Roles(RolUsuario.ADMIN_CORPORATIVO, RolUsuario.ADMIN_SUCURSAL)
+  @Audit("RECETA_OPCION_PRODUCTO", "DEFINIR")
+  definirRecetaOpcionDeProducto(
+    @Req() req: any,
+    @Param("id") id: string,
+    @Param("opcionId") opcionId: string,
+    @Body("items") items: { insumoId: string; cantidad: number }[],
+  ) {
+    return this.inventario.definirRecetaOpcionDeProducto(req.user.empresaId, id, opcionId, items);
+  }
+
   @Delete("receta/:recetaItemId")
   @Roles(RolUsuario.ADMIN_CORPORATIVO, RolUsuario.ADMIN_SUCURSAL)
   @Audit("RECETA", "ELIMINAR_ITEM")
