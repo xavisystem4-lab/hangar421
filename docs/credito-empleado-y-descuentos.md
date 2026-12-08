@@ -50,6 +50,17 @@ Reglas de uso (`motivoSinCredito` en `packages/shared/src/monedero.ts`):
   con lo que conoce; los consumos de otras tablets llegan al sincronizar (cada 15 min y al abrir
   el buscador).
 
+### Alta y cambios desde el ERP (solo ADMIN)
+
+- **Empleada nueva:** ERP → **Usuarios** → pestaña de su sucursal → **Editar** → tarjeta
+  **👛 Crédito de empleado** → tope, día y hora de reinicio → **Activar crédito**. El crédito queda en
+  la sucursal de esa pestaña. Ahí mismo se cambia el tope/reinicio o se **apaga**.
+- **Todas las empleadas con crédito:** botón **👛 Crédito** arriba en Usuarios: sucursal, tope, lo que
+  le queda esta semana, reinicio y estado, con **Apagar / Encender**.
+- Las tablets lo toman en su siguiente sincronización (cada 15 min o al abrir el buscador).
+- Si ya hay un crédito activo con el mismo primer nombre, el ERP muestra el aviso del servidor: hay
+  que apagar ese primero.
+
 ### Alta y cambios (API, solo ADMIN)
 
 - `GET /api/v1/monedero` — lista de monederos.

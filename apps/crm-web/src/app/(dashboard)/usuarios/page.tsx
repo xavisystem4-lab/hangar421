@@ -6,6 +6,7 @@ import { PERMISOS } from "@hangar421/shared";
 import { apiFetch } from "@/lib/api";
 import { useAuthCrm } from "@/lib/authClient";
 import { ModalSwitchSucursal } from "@/components/ModalSwitchSucursal";
+import { ListaCreditos, PanelCreditoEmpleado } from "@/components/CreditoEmpleados";
 
 interface UsuarioSucursalRow {
   usuarioId: string;
@@ -114,6 +115,8 @@ export default function UsuariosPage() {
 
   const [perfiles, setPerfiles] = useState<Perfil[]>([]);
   const [mostrarPerfiles, setMostrarPerfiles] = useState(false);
+  /** Lista de empleadas con crédito (monedero). */
+  const [mostrarCreditos, setMostrarCreditos] = useState(false);
   const [nuevoPerfil, setNuevoPerfil] = useState<{ nombre: string; descripcion: string; permisos: string[] }>({
     nombre: "", descripcion: "", permisos: [],
   });
@@ -323,6 +326,12 @@ export default function UsuariosPage() {
               🔁 SWITCH
             </button>
           )}
+          {esAdmin && (
+            <button onClick={() => setMostrarCreditos((v) => !v)} title="Crédito de empleados (monedero)"
+              style={{ background: "var(--h421-navy)", color: "#fff", padding: "8px 14px" }}>
+              👛 Crédito
+            </button>
+          )}
           <button onClick={() => setMostrarPerfiles((v) => !v)} style={{ background: "var(--h421-navy)", color: "#fff", padding: "8px 14px" }}>
             Perfiles
           </button>
@@ -366,6 +375,17 @@ export default function UsuariosPage() {
             setMensaje(`🔁 SWITCH hecho — ${movs.join(" · ")}. Las tablets lo toman en su siguiente sincronización.`);
             cargar(sucursalId);
             cargarConteos(sucursales);
+          }}
+        />
+      )}
+
+      {mostrarCreditos && (
+        <ListaCreditos
+          onCerrar={() => setMostrarCreditos(false)}
+          onEditar={(usuarioId) => {
+            const fila = filas.find((f) => f.usuarioId === usuarioId);
+            if (fila) seleccionarUsuario(fila);
+            else setMensaje("Esa empleada no está en esta sucursal: cambia de pestaña arriba y pulsa Editar.");
           }}
         />
       )}
@@ -563,6 +583,15 @@ export default function UsuariosPage() {
                 <button onClick={guardarPin} disabled={nuevoPin.length < 4} style={{ background: "var(--h421-navy)", color: "#fff", padding: "0 14px", opacity: nuevoPin.length < 4 ? 0.5 : 1 }}>Guardar</button>
               </div>
             </div>
+
+            {esAdmin && (
+              <PanelCreditoEmpleado
+                usuarioId={usuarioEditando.usuarioId}
+                nombre={usuarioEditando.usuario.nombre}
+                sucursalId={usuarioEditando.sucursalId}
+                sucursalNombre={sucursales.find((s) => s.id === usuarioEditando.sucursalId)?.nombre}
+              />
+            )}
 
             <div className="card" style={{ marginTop: 16 }}>
               <h3 style={{ marginTop: 0 }}>Horario semanal</h3>
