@@ -341,3 +341,36 @@ describe("CajaService.registrarMovimiento — turno desconocido desde la termina
     await expect(service.registrarMovimiento(MOV)).rejects.toThrow("Turno no encontrado");
   });
 });
+
+/**
+ * Regresión: en Mecánicos un corte del 23/11 llegó por la cola cuando ese turno ya estaba cerrado
+ * en el ERP y se quedó rechazado con "El turno ya está cerrado" (más de 1,000 intentos). Desde la
+ * terminal, cerrar o relevar un turno ya cerrado es idempotente y no toca el corte guardado.
+ */
+describe("CajaService — turno ya cerrado que llega desde la terminal", () => {
+  const CERRADO = { id: "t-23nov", sucursalId: "suc-1", usuarioId: "user-1", estado: "CERRADO", montoFinalDeclarado: 1200, diferencia: 0 };
+
+  function servicio() {
+    const { service, prisma } = crearServicio();
+    const update = jest.fn();
+    Object.assign(prisma.turno, { findUnique: jest.fn(() => Promise.resolve(CERRADO)), update });
+    return { service, update };
+  }
+
+  it("un cierre repetido desde la terminal se acepta sin pisar el corte", async () => {
+    const { service, update } = servicio();
+    await expect(service.cerrarTurno("t-23nov", 900, undefined, undefined, { desdeTerminal: true })).resolves.toEqual(CERRADO);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("desde el ERP sigue rechazándose", async () => {
+    const { service } = servicio();
+    await expect(service.cerrarTurno("t-23nov", 900)).rejects.toThrow(/ya está cerrado/i);
+  });
+
+  it("un relevo de cajero que llega tarde desde la terminal se descarta", async () => {
+    const { service, update } = servicio();
+    await expect(service.reasignarTurno("t-23nov", { nuevoUsuarioId: "user-2" }, { desdeTerminal: true })).resolves.toEqual(CERRADO);
+    expect(update).not.toHaveBeenCalled();
+  });
+});

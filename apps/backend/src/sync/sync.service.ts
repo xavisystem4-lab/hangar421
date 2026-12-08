@@ -384,7 +384,7 @@ export class SyncService {
             nuevoUsuarioId: p.nuevoUsuarioId,
             autorizadoPorId: p.autorizadoPorId ?? item.usuarioId,
             motivo: p.motivo,
-          });
+          }, { desdeTerminal: true });
         } else {
           // `desgloseEfectivo` se perdía al llegar por la cola offline: el POS Windows sí lo
           // manda en su POST directo, pero un corte hecho en el APK llegaba sin el conteo de
@@ -392,7 +392,7 @@ export class SyncService {
           await this.caja.cerrarTurno(p.turnoId, p.montoFinalDeclarado, p.desgloseEfectivo, {
             declarado: p.montoFinalDeclaradoUsd,
             tipoCambio: p.tipoCambioUsd,
-          });
+          }, { desdeTerminal: true });
         }
         break;
 

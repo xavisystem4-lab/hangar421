@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { EstadoPedido, EstadoTurno, MetodoPago, TipoMovimientoCaja, diferenciaTotalEnPesos, efectivoEsperadoPorMoneda } from "@hangar421/shared";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -8,6 +8,8 @@ import { resolverUsuarioDeTerminal } from "../common/usuario-terminal.util";
 
 @Injectable()
 export class CajaService {
+  private readonly logger = new Logger(CajaService.name);
+
   constructor(private prisma: PrismaService) {}
 
   /**
@@ -102,10 +104,20 @@ export class CajaService {
    * propio APK antes de encolarlo, igual que la cancelación de un ticket — tiene que funcionar
    * sin red.
    */
-  async reasignarTurno(turnoId: string, datos: { nuevoUsuarioId?: string | null; autorizadoPorId?: string | null; motivo?: string }) {
+  async reasignarTurno(
+    turnoId: string,
+    datos: { nuevoUsuarioId?: string | null; autorizadoPorId?: string | null; motivo?: string },
+    opciones: { desdeTerminal?: boolean } = {},
+  ) {
     const turno = await this.prisma.turno.findUnique({ where: { id: turnoId } });
     if (!turno) throw new NotFoundException("Turno no encontrado");
     if (turno.estado === EstadoTurno.CERRADO) {
+      // Un relevo que llega por la cola después de que el turno ya cerró ya no puede cambiar quién
+      // respondió por ese corte; reintentarlo nunca va a funcionar, así que se descarta con aviso.
+      if (opciones.desdeTerminal) {
+        this.logger.warn(`Relevo de cajero del turno ${turnoId} llegó con el turno ya cerrado: se descarta.`);
+        return turno;
+      }
       throw new BadRequestException("El turno ya está cerrado — no se puede cambiar de responsable");
     }
 
@@ -276,10 +288,21 @@ export class CajaService {
     montoFinalDeclarado: number,
     desgloseEfectivo?: unknown,
     usd?: { declarado?: number | null; tipoCambio?: number | null },
+    opciones: { desdeTerminal?: boolean } = {},
   ) {
     const turno = await this.prisma.turno.findUnique({ where: { id: turnoId } });
     if (!turno) throw new NotFoundException("Turno no encontrado");
-    if (turno.estado === EstadoTurno.CERRADO) throw new BadRequestException("El turno ya está cerrado");
+    if (turno.estado === EstadoTurno.CERRADO) {
+      // Desde la cola de la terminal un cierre repetido no es un error: el turno ya quedó cerrado
+      // (un reenvío, un doble toque en "Cerrar turno" o un cierre hecho por otro lado). Antes se
+      // rechazaba y el evento se quedaba en la cola reintentando para siempre (en Mecánicos, un
+      // corte del 23/11 llevaba más de mil intentos). El corte ya firmado NO se pisa.
+      if (opciones.desdeTerminal) {
+        this.logger.warn(`Cierre repetido del turno ${turnoId} desde la terminal: ya estaba cerrado, se conserva el corte guardado.`);
+        return turno;
+      }
+      throw new BadRequestException("El turno ya está cerrado");
+    }
 
     const { montoEsperado, montoEsperadoUsd } = await this.calcularMontoEsperado(turno);
     const diferencia = round2(montoFinalDeclarado - montoEsperado);
