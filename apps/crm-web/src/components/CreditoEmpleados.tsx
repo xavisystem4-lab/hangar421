@@ -95,8 +95,9 @@ export function PanelCreditoEmpleado({ usuarioId, nombre, sucursalId, sucursalNo
         method: "PUT",
         body: JSON.stringify({
           activo, limite, diaReinicio: Number(form.dia), horaReinicio: h || 0, minutoReinicio: mi || 0,
-          // Al darlo de alta va a la sucursal que se está viendo; al apagarlo o editarlo no se mueve.
-          ...(actual ? {} : { sucursalId }),
+          // Al activarlo o guardarlo queda en la sucursal que se está viendo: es donde la empleada
+          // trabaja ahora (si estaba en otra, se mueve). Al apagarlo no se mueve.
+          ...(activo ? { sucursalId } : {}),
         }),
       });
       setMensaje({ ok: true, texto: activo ? "✓ Crédito guardado. Las tablets lo toman en su siguiente sincronización (máx. 15 min)." : "Crédito apagado." });
@@ -109,6 +110,8 @@ export function PanelCreditoEmpleado({ usuarioId, nombre, sucursalId, sucursalNo
   }
 
   const activo = !!actual?.activo;
+  /** El crédito está en otra sucursal: la tablet de esta sucursal no se lo ofrece. */
+  const enOtraSucursal = !!actual && !!actual.sucursalId && actual.sucursalId !== sucursalId;
   const campo = { padding: 8, borderRadius: 8, border: "1px solid var(--h421-gray-200)" } as const;
 
   return (
@@ -125,6 +128,13 @@ export function PanelCreditoEmpleado({ usuarioId, nombre, sucursalId, sucursalNo
                 ? "Apagado: no le aparece en el botón 👛 Crédito empleado de la tablet."
                 : `${nombre.split(" ")[0]} todavía no tiene crédito. Al activarlo podrá usarlo en la tablet de ${sucursalNombre ?? "su sucursal"}.`}
           </p>
+
+          {activo && enOtraSucursal && (
+            <p style={{ fontSize: 13, margin: "0 0 10px", color: "var(--h421-amber-texto)" }}>
+              ⚠ Su crédito está en {actual!.sucursal?.nombre ?? "otra sucursal"}, así que la tablet de {sucursalNombre ?? "esta sucursal"} no se lo ofrece.
+              Pulsa <strong>Mover crédito aquí</strong> para usarlo en {sucursalNombre ?? "esta sucursal"}.
+            </p>
+          )}
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
             <label style={{ fontSize: 12, color: "var(--h421-gray-400)", display: "grid", gap: 4 }}>
@@ -145,7 +155,7 @@ export function PanelCreditoEmpleado({ usuarioId, nombre, sucursalId, sucursalNo
 
           <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
             <button onClick={() => guardar(true)} disabled={guardando} style={{ background: "var(--h421-green)", color: "#fff", padding: "8px 14px" }}>
-              {guardando ? "Guardando…" : activo ? "Guardar cambios" : "Activar crédito"}
+              {guardando ? "Guardando…" : activo && enOtraSucursal ? "Mover crédito aquí" : activo ? "Guardar cambios" : "Activar crédito"}
             </button>
             {activo && (
               <button onClick={() => guardar(false)} disabled={guardando} style={{ background: "var(--h421-red-bg)", color: "var(--h421-red-texto)", padding: "8px 14px" }}>

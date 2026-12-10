@@ -153,8 +153,8 @@ export class UsuariosService {
    * permisos. Sus horarios y su crédito de empleado pasan con ella a la nueva sucursal. Las tablets
    * se enteran solas en su siguiente sincronización.
    *
-   * No se permite con un turno de caja abierto: el corte quedaría a nombre de alguien que ya no
-   * está en esa sucursal.
+   * No se permite con un turno de caja abierto en la sucursal que deja: el corte quedaría a nombre
+   * de alguien que ya no está en esa sucursal. Un turno abierto en la sucursal destino sí se permite.
    */
   async switchSucursales(empresaId: string, d: { usuarioAId: string; sucursalAId: string; sucursalBId: string; usuarioBId?: string | null }) {
     if (!d.usuarioAId || !d.sucursalAId || !d.sucursalBId) throw new BadRequestException("Faltan datos del cambio.");
@@ -178,8 +178,18 @@ export class UsuariosService {
     const asignA = await asignacion(d.usuarioAId, d.sucursalAId);
     const asignB = d.usuarioBId ? await asignacion(d.usuarioBId, d.sucursalBId) : null;
 
+    // Solo estorba un turno abierto en la sucursal que la persona DEJA: el corte quedaría a nombre
+    // de alguien que ya no está ahí. Uno abierto en la sucursal a la que va no estorba, al
+    // contrario: el cambio la pone donde ya está trabajando (Dalia, 09/12: estaba cobrando en
+    // Benito Juárez con su usuario de Mecánicos y el SWITCH la rechazaba por ese mismo turno).
     const abierto = await this.prisma.turno.findFirst({
-      where: { estado: "ABIERTO", usuarioId: { in: [d.usuarioAId, ...(d.usuarioBId ? [d.usuarioBId] : [])] } },
+      where: {
+        estado: "ABIERTO",
+        OR: [
+          { usuarioId: d.usuarioAId, sucursalId: d.sucursalAId },
+          ...(d.usuarioBId ? [{ usuarioId: d.usuarioBId, sucursalId: d.sucursalBId }] : []),
+        ],
+      },
       select: { usuarioId: true, sucursal: { select: { nombre: true } } },
     });
     if (abierto) {
