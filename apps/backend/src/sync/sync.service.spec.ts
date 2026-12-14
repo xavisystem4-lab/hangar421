@@ -267,6 +267,14 @@ describe("SyncService.push — PRODUCTO dado de alta en la terminal", () => {
     expect(catalogo.fijarModificadoresDeProducto).not.toHaveBeenCalled();
   });
 
+  // Admin → Catálogo → ↕ Ordenar en la tablet (Hangar, 14/12): solo cambia el orden en Venta.
+  it("UPDATE con solo el orden lo guarda sin tocar los modificadores", async () => {
+    const { push, catalogo } = crearServicio();
+    await push([alta({ operacion: SyncOperacion.UPDATE, payload: { orden: 20 } })]);
+    expect(catalogo.editarDatosProducto).toHaveBeenCalledWith("emp-1", "producto-nuevo-1", expect.objectContaining({ orden: 20 }));
+    expect(catalogo.fijarModificadoresDeProducto).not.toHaveBeenCalled();
+  });
+
   it("UPDATE con nombre y modificadores hace las dos cosas", async () => {
     const { push, catalogo } = crearServicio();
     await push([alta({ operacion: SyncOperacion.UPDATE, payload: { nombre: "X", modificadorIds: [] } })]);

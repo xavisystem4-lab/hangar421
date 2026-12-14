@@ -218,6 +218,45 @@ export async function editarProducto(
   });
 }
 
+/**
+ * Piezas vendidas por producto en los últimos `dias` en esta tablet (ventas cobradas), para el
+ * botón "Más vendidos primero" de Admin → Catálogo → ↕ Ordenar.
+ */
+export async function ventasPorProducto(db: SQLiteDatabase, dias = 30): Promise<Record<string, number>> {
+  const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
+  const filas = await db.getAllAsync<{ producto_id: string; piezas: number }>(
+    `SELECT vi.producto_id, SUM(vi.cantidad) AS piezas
+       FROM venta_items vi JOIN ventas v ON v.id = vi.venta_id
+      WHERE v.estado = 'COBRADA' AND v.created_at >= ?
+      GROUP BY vi.producto_id`,
+    desde,
+  );
+  return Object.fromEntries(filas.map((f) => [f.producto_id, Number(f.piezas) || 0]));
+}
+
+/**
+ * Guarda el nuevo orden de los productos (Admin → Catálogo → ↕ Ordenar) y lo manda al ERP para que
+ * las demás tablets lo tomen. Solo los que cambiaron, en una sola transacción.
+ */
+export async function guardarOrdenProductos(db: SQLiteDatabase, cambios: { id: string; orden: number }[], usuarioId: string): Promise<void> {
+  if (cambios.length === 0) return;
+  const [sucursalId, dispositivoId] = await Promise.all([obtenerOCrearSucursalIdLocal(db), obtenerOCrearDispositivoId(db)]);
+  await db.withTransactionAsync(async () => {
+    for (const c of cambios) {
+      await db.runAsync("UPDATE productos SET orden = ? WHERE id = ?", c.orden, c.id);
+      await encolarSync(db, {
+        entidad: SyncEntidad.PRODUCTO,
+        operacion: SyncOperacion.UPDATE,
+        entidadId: c.id,
+        sucursalId,
+        dispositivoId,
+        usuarioId,
+        payload: { orden: c.orden },
+      });
+    }
+  });
+}
+
 /** En venta / en standby, para la sucursal activa. En standby el producto no sale en los
  *  botones de Venta ni en la búsqueda, pero sigue en Admin → Catálogo para reactivarlo.
  *

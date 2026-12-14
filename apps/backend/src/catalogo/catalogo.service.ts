@@ -437,11 +437,17 @@ export class CatalogoService {
 
   /** Cambios de datos de un producto hechos en una terminal (SyncEntidad.PRODUCTO / UPDATE):
    *  nombre y categoría. Solo toca lo que llega; el precio va por PRODUCTO_SUCURSAL. */
-  async editarDatosProducto(empresaId: string, productoId: string, datos: { nombre?: string; categoriaId?: string }) {
+  async editarDatosProducto(empresaId: string, productoId: string, datos: { nombre?: string; categoriaId?: string; orden?: number }) {
     const producto = await this.prisma.producto.findUnique({ where: { id: productoId }, select: { empresaId: true } });
     if (!producto) throw new Error("El producto no existe en el ERP");
     if (producto.empresaId !== empresaId) throw new Error("El producto pertenece a otra empresa");
-    const cambios: { nombre?: string; categoriaId?: string } = {};
+    const cambios: { nombre?: string; categoriaId?: string; orden?: number } = {};
+    // Orden en los botones de Venta (tablet → Admin → Catálogo → ↕ Ordenar).
+    if (datos.orden !== undefined) {
+      const orden = Math.round(Number(datos.orden));
+      if (!Number.isFinite(orden) || orden < 0) throw new Error("El orden del producto no es válido");
+      cambios.orden = orden;
+    }
     if (datos.nombre !== undefined) {
       const nombre = String(datos.nombre).trim();
       if (!nombre) throw new Error("El producto no tiene nombre");

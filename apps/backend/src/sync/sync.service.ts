@@ -460,10 +460,10 @@ export class SyncService {
             modificadorIds: p.modificadorIds,
           });
         } else {
-          // UPDATE trae solo lo que cambió: nombre/categoría y/o la lista de modificadores. Una
+          // UPDATE trae solo lo que cambió: nombre/categoría, orden y/o la lista de modificadores. Una
           // lista ausente NO es "ninguno": no se toca (editar el nombre no debe vaciarla).
-          if (p.nombre !== undefined || p.categoriaId !== undefined) {
-            await this.catalogo.editarDatosProducto(empresaId, item.id, { nombre: p.nombre, categoriaId: p.categoriaId });
+          if (p.nombre !== undefined || p.categoriaId !== undefined || p.orden !== undefined) {
+            await this.catalogo.editarDatosProducto(empresaId, item.id, { nombre: p.nombre, categoriaId: p.categoriaId, orden: p.orden });
           }
           if (Array.isArray(p.modificadorIds)) await this.catalogo.fijarModificadoresDeProducto(empresaId, item.id, p.modificadorIds);
         }
