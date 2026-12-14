@@ -31,11 +31,13 @@ export async function upsertCatalogo(db: SQLiteDatabase, categorias: CategoriaRe
       );
     }
     for (const p of productos) {
+      // El orden cambiado en esta tablet (↕ Ordenar) y todavía sin subir no se pisa con el del
+      // ERP (ver el CASE del UPDATE): si no, los productos "regresarían" a su lugar anterior.
       const precio = p.precioSucursal ?? p.precioBase;
       const activo = p.activo && p.disponibleSucursal !== false;
       await db.runAsync(
         `INSERT INTO productos (id, categoria_id, nombre, subcategoria, precio_base, tasa_impuesto, orden, activo, requiere_personalizacion, leche_base, leche_con_cold_foam, leche_con_shot, leche_con_ambos, origen, updated_at_server, synced_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 'ERP', ?, ?)
-         ON CONFLICT(id) DO UPDATE SET categoria_id = excluded.categoria_id, nombre = excluded.nombre, subcategoria = excluded.subcategoria, precio_base = excluded.precio_base, orden = excluded.orden, activo = excluded.activo, requiere_personalizacion = excluded.requiere_personalizacion, updated_at_server = excluded.updated_at_server, synced_at = excluded.synced_at, leche_base = excluded.leche_base, leche_con_cold_foam = excluded.leche_con_cold_foam, leche_con_shot = excluded.leche_con_shot, leche_con_ambos = excluded.leche_con_ambos`,
+         ON CONFLICT(id) DO UPDATE SET categoria_id = excluded.categoria_id, nombre = excluded.nombre, subcategoria = excluded.subcategoria, precio_base = excluded.precio_base, orden = CASE WHEN EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entidad = 'PRODUCTO' AND o.entidad_id = excluded.id AND (o.estado IN ('PENDING','SYNCING') OR (o.estado = 'ERROR' AND o.intentos < 5)) AND o.payload LIKE '%"orden"%') THEN productos.orden ELSE excluded.orden END, activo = excluded.activo, requiere_personalizacion = excluded.requiere_personalizacion, updated_at_server = excluded.updated_at_server, synced_at = excluded.synced_at, leche_base = excluded.leche_base, leche_con_cold_foam = excluded.leche_con_cold_foam, leche_con_shot = excluded.leche_con_shot, leche_con_ambos = excluded.leche_con_ambos`,
         p.id, p.categoriaId, p.nombre, p.subcategoria ?? null, precio, p.orden ?? 0, activo ? 1 : 0,
         p.requierePersonalizacion ? 1 : 0,
         gramos(p.lecheBase), gramos(p.lecheConColdFoam), gramos(p.lecheConShot), gramos(p.lecheConAmbos),

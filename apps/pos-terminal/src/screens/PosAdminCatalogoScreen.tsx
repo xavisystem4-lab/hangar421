@@ -17,7 +17,11 @@ import {
   fijarModificadoresDeProducto,
   crearModificadorLocal,
   editarModificadorLocal,
+  ventasPorProducto,
+  guardarOrdenProductos,
 } from "../db/catalogoAdminRepo";
+import { ModalOrdenProductos } from "../components/ModalOrdenProductos";
+import { nuevosOrdenes } from "../caja/ordenProductos";
 import type { ModificadorNuevo } from "../caja/nuevoModificador";
 import { PromocionesAdmin } from "../components/PromocionesAdmin";
 import { PERMISOS_TERMINAL, tienePermiso } from "../auth/permisosTerminal";
@@ -156,6 +160,23 @@ export function PosAdminCatalogoScreen({ onCerrar }: { onCerrar: () => void }) {
 
   const nombresMods = (ids: string[]) => ids.map((id) => modificadores.find((m) => m.id === id)?.nombre).filter(Boolean).join(", ");
 
+  /** ↕ Ordenar: los productos de una categoría con las ventas de los últimos 30 días. */
+  const [ordenando, setOrdenando] = useState<{ categoria: CategoriaLocal; ventas: Record<string, number> } | null>(null);
+
+  async function abrirOrden(categoria: CategoriaLocal) {
+    const db = await abrirBaseDeDatos();
+    setOrdenando({ categoria, ventas: await ventasPorProducto(db, 30) });
+  }
+
+  async function guardarOrden(ordenados: ProductoLocal[]) {
+    if (!usuario) return;
+    const db = await abrirBaseDeDatos();
+    await guardarOrdenProductos(db, nuevosOrdenes(ordenados), usuario.id);
+    setOrdenando(null);
+    sincronizarPronto();
+    cargar();
+  }
+
   async function guardarProducto(id: string) {
     if (!productoBorrador.nombre.trim() || !usuario) return;
     const db = await abrirBaseDeDatos();
@@ -279,6 +300,11 @@ export function PosAdminCatalogoScreen({ onCerrar }: { onCerrar: () => void }) {
             <View style={estilos.filaEncabezado}>
               <Text style={estilos.nombreCategoria}>{cat.nombre}</Text>
               <View style={{ flexDirection: "row", gap: 6 }}>
+                {productosDeCategoria(cat.id).length > 1 && !buscandoCatalogo && (
+                  <TouchableOpacity onPress={() => abrirOrden(cat)} style={[estilos.botonChico, { backgroundColor: colores.navy }]} accessibilityLabel={`Ordenar productos de ${cat.nombre}`}>
+                    <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>↕ Ordenar</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity onPress={() => { setCategoriaEditando(cat.id); setNombreCategoriaBorrador(cat.nombre); }} style={[estilos.botonChico, { backgroundColor: colores.gray50 }]}><Text style={{ color: colores.texto, fontSize: 12 }}>Editar</Text></TouchableOpacity>
                 <TouchableOpacity onPress={() => eliminarCategoria(cat.id)} style={[estilos.botonChico, { backgroundColor: colores.red + "22" }]}><Text style={{ color: colores.red, fontSize: 12 }}>Eliminar</Text></TouchableOpacity>
               </View>
@@ -339,6 +365,16 @@ export function PosAdminCatalogoScreen({ onCerrar }: { onCerrar: () => void }) {
         </View>
       ))}
         </>
+      )}
+
+      {ordenando && (
+        <ModalOrdenProductos
+          categoria={ordenando.categoria.nombre}
+          productos={productos.filter((p) => p.categoriaId === ordenando.categoria.id)}
+          ventas={ordenando.ventas}
+          onCancelar={() => setOrdenando(null)}
+          onGuardar={guardarOrden}
+        />
       )}
 
       {eligiendoMods && (
