@@ -45,6 +45,9 @@ interface CarritoState {
   cargarPedidoDidi: (pedidoDidiId: string, nombre: string, items: Omit<ItemCarrito, "id">[]) => void;
   agregarItem: (item: Omit<ItemCarrito, "id">) => void;
   quitarItem: (itemId: string) => void;
+  /** Cambia lo elegido de una línea (leche, jarabe, nota, cantidad) sin tocar su precio base ni
+   *  su promoción: es la misma bebida, el cliente solo cambió un ingrediente. */
+  editarItem: (itemId: string, cambios: Pick<ItemCarrito, "cantidad" | "modificadores" | "notas">) => void;
   cambiarCantidad: (itemId: string, delta: number) => void;
   limpiar: () => void;
   /** Pedidos apartados (cliente sin cambio, fue a su carro…): cada uno es un botón en Venta. */
@@ -77,6 +80,10 @@ export const useCarritoStore = create<CarritoState>((set, get) => ({
   marcarNombrePreguntado: () => set({ nombrePreguntado: true }),
   agregarItem: (item) => set((s) => ({ items: [...s.items, { ...item, modificadores: item.modificadores ?? [], id: uuid7() }] })),
   quitarItem: (itemId) => set((s) => ({ items: s.items.filter((i) => i.id !== itemId) })),
+  editarItem: (itemId, cambios) =>
+    set((s) => ({
+      items: s.items.map((i) => (i.id === itemId ? { ...i, cantidad: Math.max(1, cambios.cantidad), modificadores: cambios.modificadores, notas: cambios.notas || undefined } : i)),
+    })),
   cambiarCantidad: (itemId, delta) =>
     set((s) => ({
       items: s.items.map((i) => (i.id === itemId ? { ...i, cantidad: Math.max(1, i.cantidad + delta) } : i)).filter((i) => i.cantidad > 0),
