@@ -15,28 +15,46 @@ export function ModalModificadores({
   modificadores,
   onCancelar,
   onConfirmar,
+  inicial,
 }: {
   producto: ProductoLocal;
   modificadores: ModificadorLocal[];
   onCancelar: () => void;
   onConfirmar: (cantidad: number, seleccion: SeleccionModificador[], notas: string) => void;
+  /** Editar una línea que ya está en el carrito: arranca con lo que tenía (cambiar la leche o el
+   *  jarabe sin borrar el pedido). Sin esto es un producto nuevo con la preselección de siempre. */
+  inicial?: { cantidad: number; seleccion: SeleccionModificador[]; notas?: string };
 }) {
   const colores = usarColores();
   const estilos = useMemo(() => crearEstilos(colores), [colores]);
 
-  const [cantidad, setCantidad] = useState(1);
-  const [notas, setNotas] = useState("");
+  const editando = !!inicial;
+  const [cantidad, setCantidad] = useState(inicial?.cantidad ?? 1);
+  const [notas, setNotas] = useState(inicial?.notas ?? "");
+  const elegidaAntes = (opcionId: string) => inicial?.seleccion.find((x) => x.opcionModificadorId === opcionId);
   const [seleccionUnica, setSeleccionUnica] = useState<Record<string, SeleccionModificador>>(() => {
-    const inicial: Record<string, SeleccionModificador> = {};
+    const salida: Record<string, SeleccionModificador> = {};
     for (const mod of modificadores) {
-      if (mod.tipo === "SELECCION_UNICA" && mod.obligatorio && mod.opciones.length > 0) {
+      if (mod.tipo !== "SELECCION_UNICA" || mod.opciones.length === 0) continue;
+      // Al editar: la opción que ya tenía la línea, con el precio con que se agregó.
+      const previa = editando ? mod.opciones.map((o) => elegidaAntes(o.id)).find(Boolean) : undefined;
+      if (previa) { salida[mod.id] = previa; continue; }
+      if (mod.obligatorio) {
         const primera = [...mod.opciones].sort((a, b) => a.orden - b.orden)[0];
-        inicial[mod.id] = { opcionModificadorId: primera.id, nombreOpcion: primera.nombre, precioExtra: primera.precioExtra };
+        salida[mod.id] = { opcionModificadorId: primera.id, nombreOpcion: primera.nombre, precioExtra: primera.precioExtra };
       }
     }
-    return inicial;
+    return salida;
   });
-  const [seleccionMultiple, setSeleccionMultiple] = useState<Record<string, SeleccionModificador>>({});
+  const [seleccionMultiple, setSeleccionMultiple] = useState<Record<string, SeleccionModificador>>(() => {
+    const salida: Record<string, SeleccionModificador> = {};
+    if (!editando) return salida;
+    for (const mod of modificadores) {
+      if (mod.tipo !== "MULTIPLE") continue;
+      for (const o of mod.opciones) { const previa = elegidaAntes(o.id); if (previa) salida[o.id] = previa; }
+    }
+    return salida;
+  });
 
   const seleccion = [...Object.values(seleccionUnica), ...Object.values(seleccionMultiple)];
   const precioExtra = seleccion.reduce((s, o) => s + o.precioExtra, 0);
@@ -143,7 +161,7 @@ export function ModalModificadores({
               disabled={faltanObligatorios}
               style={[estilos.botonAgregar, faltanObligatorios && { opacity: 0.5 }]}
             >
-              <Text style={estilos.botonAgregarTexto}>Agregar — ${total.toFixed(2)}</Text>
+              <Text style={estilos.botonAgregarTexto}>{editando ? "Guardar cambios" : "Agregar"} — ${total.toFixed(2)}</Text>
             </TouchableOpacity>
           </View>
         </View>

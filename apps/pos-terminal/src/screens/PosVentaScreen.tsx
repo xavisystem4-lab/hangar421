@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { useCarritoStore } from "../store/carritoStore";
+import { useCarritoStore, type ItemCarrito } from "../store/carritoStore";
 import { useAuthLocalStore } from "../store/authLocalStore";
 import { solicitarAltaProducto } from "../db/solicitudesProductoRepo";
 import { sincronizarPronto } from "../sync/syncEngine";
@@ -24,7 +24,7 @@ import type { Promocion } from "@hangar421/shared";
  *  se puede editar desde Admin → Catálogo, y si se enlaza el ERP el catálogo real lo reemplaza
  *  (ver catalogoSyncRepo.upsertCatalogo). */
 export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () => void; categoriaSugerida?: string | null }) {
-  const { items, agregarItem, quitarItem, cambiarCantidad, totales, nombreCliente, nombrePreguntado, fijarNombreCliente, marcarNombrePreguntado, enEspera, ponerEnEspera, retomarEspera, descartarEspera } = useCarritoStore();
+  const { items, agregarItem, quitarItem, editarItem, cambiarCantidad, totales, nombreCliente, nombrePreguntado, fijarNombreCliente, marcarNombrePreguntado, enEspera, ponerEnEspera, retomarEspera, descartarEspera } = useCarritoStore();
   const [pidiendoNombre, setPidiendoNombre] = useState(false);
   // Modal para apartar el pedido (cliente sin cambio, fue a su carro…) con nombre o descripción.
   const [apartando, setApartando] = useState(false);
@@ -47,6 +47,19 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
   const [promociones, setPromociones] = useState<Promocion[]>([]);
   const [sucursalLocalId, setSucursalLocalId] = useState<string | null>(null);
   const [personalizando, setPersonalizando] = useState<{ producto: ProductoLocal; modificadores: ModificadorLocal[] } | null>(null);
+  /** Línea del carrito que se está editando (✎): mismo modal, arrancando con lo que ya tenía. */
+  const [editandoItem, setEditandoItem] = useState<{ item: ItemCarrito; producto: ProductoLocal; modificadores: ModificadorLocal[] } | null>(null);
+
+  /** Abrir una línea del carrito para cambiarle un ingrediente (leche, jarabe…) o la nota, sin
+   *  borrar el pedido. Solo productos con modificadores; los demás no tienen nada que editar. */
+  async function editarLinea(item: ItemCarrito) {
+    const db = await abrirBaseDeDatos();
+    const modificadores = await modificadoresDeProducto(db, item.productoId);
+    if (modificadores.length === 0) return;
+    const producto = productos.find((p) => p.id === item.productoId)
+      ?? ({ id: item.productoId, nombre: item.nombreProducto, precioBase: item.precioUnitario } as ProductoLocal);
+    setEditandoItem({ item, producto, modificadores });
+  }
 
   /** Un producto compuesto (café, combo) abre el modal; el resto entra directo al carrito, que
    *  es lo que mantiene ágil el cobro en barra. Si el producto dice que se personaliza pero no
@@ -343,8 +356,17 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
         <ScrollView style={{ maxHeight: 160 }}>
           {items.map((item) => (
             <View key={item.id} style={estilos.filaItem}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: colores.texto }} numberOfLines={1}>{item.nombreProducto}</Text>
+              {/* Tocar la línea (o ✎) abre sus opciones para cambiar un ingrediente sin borrar el
+                  pedido. Solo las que tienen opciones: las demás no tienen nada que editar. */}
+              <TouchableOpacity
+                style={{ flex: 1 }}
+                disabled={item.modificadores.length === 0}
+                onPress={() => editarLinea(item)}
+                accessibilityLabel={`Editar ${item.nombreProducto}`}
+              >
+                <Text style={{ color: colores.texto }} numberOfLines={1}>
+                  {item.nombreProducto}{item.modificadores.length > 0 ? <Text style={{ color: colores.textoSecundario }}>  ✎ Editar</Text> : null}
+                </Text>
                 {/* Lo elegido en el modal, bajo el nombre: dos "Latte" con leches distintas
                     tienen que distinguirse en el carrito antes de cobrar. */}
                 {item.modificadores.length > 0 && (
@@ -356,7 +378,7 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
                   <Text style={estilos.promoItem} numberOfLines={1}>🏷 {item.nombrePromocion}{item.precioLista != null ? ` · antes $${item.precioLista.toFixed(2)}` : ""}</Text>
                 ) : null}
                 {item.notas ? <Text style={estilos.modificadoresItem} numberOfLines={1}>✎ {item.notas}</Text> : null}
-              </View>
+              </TouchableOpacity>
               <View style={estilos.controlesCantidad}>
                 {/* El cesto va a la izquierda del "−" para que no se confunda con el cobro y quede
                     junto a los controles de la línea; los tres son táctiles de 40×40. */}
@@ -435,6 +457,20 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
           inicial={nombreCliente}
           onGuardar={(nombre) => { fijarNombreCliente(nombre); setPidiendoNombre(false); }}
           onOmitir={() => { fijarNombreCliente(null); marcarNombrePreguntado(); setPidiendoNombre(false); }}
+        />
+      )}
+
+      {editandoItem && (
+        <ModalModificadores
+          // Se cobra el precio con que se agregó la línea (con su promoción, si tenía).
+          producto={{ ...editandoItem.producto, precioBase: editandoItem.item.precioUnitario }}
+          modificadores={editandoItem.modificadores}
+          inicial={{ cantidad: editandoItem.item.cantidad, seleccion: editandoItem.item.modificadores, notas: editandoItem.item.notas }}
+          onCancelar={() => setEditandoItem(null)}
+          onConfirmar={(cantidad, seleccion, notas) => {
+            editarItem(editandoItem.item.id, { cantidad, modificadores: seleccion, notas: notas || undefined });
+            setEditandoItem(null);
+          }}
         />
       )}
 
