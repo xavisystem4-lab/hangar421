@@ -132,6 +132,13 @@ export default function UsuariosPage() {
   const [credencialesCreadas, setCredencialesCreadas] = useState<{ nombre: string; usuario: string; password: string | null; pin: string | null; entraAlErp: boolean } | null>(null);
 
   const [usuarioEditando, setUsuarioEditando] = useState<UsuarioSucursalRow | null>(null);
+  // Esc cierra la ventana de edición.
+  useEffect(() => {
+    if (!usuarioEditando) return;
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") setUsuarioEditando(null); };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [usuarioEditando]);
   const [nuevaPassword, setNuevaPassword] = useState("");
   const [nuevoPin, setNuevoPin] = useState("");
 
@@ -433,7 +440,7 @@ export default function UsuariosPage() {
         </div>
       )}
 
-      <div className="h421-grid-2col" style={{ display: "grid", gridTemplateColumns: usuarioEditando ? "1.4fr 1fr" : "1fr", gap: 16 }}>
+      <div className="h421-grid-2col" style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16 }}>
         <div>
           <div className="card h421-tabla-wrap" style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
@@ -532,13 +539,27 @@ export default function UsuariosPage() {
           </div>
         </div>
 
+        {/* Editar usuario en ventana emergente (Galaviz, 15/12): antes era un panel a la derecha que
+            apretaba la tabla. Se cierra con ✕, con Esc o tocando fuera. */}
         {usuarioEditando && (
+          <div className="h421-modal-usuario" onMouseDown={(e) => { if (e.target === e.currentTarget) setUsuarioEditando(null); }}>
+          <div className="h421-modal-usuario-caja" role="dialog" aria-modal="true" aria-label={`Editar a ${usuarioEditando.usuario.nombre}`}>
+            <header className="h421-modal-usuario-cabecera">
+              <div className="h421-modal-usuario-avatar">
+                {usuarioEditando.usuario.nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("")}
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="h421-modal-usuario-nombre">{usuarioEditando.usuario.nombre}</div>
+                <div className="h421-modal-usuario-sub">
+                  {ETIQUETA_ROL[usuarioEditando.rol]} · {sucursales.find((s) => s.id === usuarioEditando.sucursalId)?.nombre ?? "Sucursal"}
+                </div>
+              </div>
+              <button className="h421-modal-usuario-cerrar" onClick={() => setUsuarioEditando(null)} aria-label="Cerrar">×</button>
+            </header>
+            <div className="h421-modal-usuario-cuerpo">
           <div>
             <div className="card">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h3 style={{ marginTop: 0 }}>{usuarioEditando.usuario.nombre}</h3>
-                <button onClick={() => setUsuarioEditando(null)} style={{ background: "none", color: "var(--h421-gray-400)" }}>✕</button>
-              </div>
+              <h3 style={{ marginTop: 0 }}>Acceso y permisos</h3>
 
               <label style={{ fontSize: 13, color: "var(--h421-gray-400)" }}>Rol</label>
               <select value={usuarioEditando.rol} onChange={(e) => { const rol = e.target.value as RolUsuario; setUsuarioEditando((u) => u && { ...u, rol }); guardarAsignacion({ rol }); }}
@@ -583,6 +604,8 @@ export default function UsuariosPage() {
                 <button onClick={guardarPin} disabled={nuevoPin.length < 4} style={{ background: "var(--h421-navy)", color: "#fff", padding: "0 14px", opacity: nuevoPin.length < 4 ? 0.5 : 1 }}>Guardar</button>
               </div>
             </div>
+          </div>
+          <div>
 
             {esAdmin && (
               <PanelCreditoEmpleado
@@ -614,6 +637,9 @@ export default function UsuariosPage() {
               </div>
               <button onClick={agregarHorario} style={{ marginTop: 8, background: "var(--h421-green)", color: "#fff", padding: "8px 14px" }}>Agregar horario</button>
             </div>
+          </div>
+            </div>
+          </div>
           </div>
         )}
       </div>

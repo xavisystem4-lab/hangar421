@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -126,6 +126,17 @@ function EnviarCorreo({ t, onCerrar }: { t: TablaHang; onCerrar: () => void }) {
 function VisorGrande({ t, onCerrar }: { t: TablaHang; onCerrar: () => void }) {
   const [filtro, setFiltro] = useState("");
   const [correo, setCorreo] = useState(false);
+  // Esc cierra la vista en grande (si está abierto el envío por correo, primero cierra ese).
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      if (correo) setCorreo(false);
+      else onCerrar();
+    };
+    window.addEventListener("keydown", tecla, true);
+    return () => window.removeEventListener("keydown", tecla, true);
+  }, [correo, onCerrar]);
   const filas = useMemo(() => {
     const q = filtro.trim().toLowerCase();
     return q ? t.filas.filter((f) => f.some((v) => String(v).toLowerCase().includes(q))) : t.filas;
