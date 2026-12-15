@@ -68,10 +68,10 @@ function Herramientas({ t, onGrande, onCorreo }: { t: TablaHang; onGrande?: () =
   const correr = async (q: string, fn: () => Promise<void>) => { setOcupado(q); try { await fn(); } finally { setOcupado(null); } };
   return (
     <div className="h421-hang-tabla-barra">
-      {onGrande && <button onClick={onGrande} title="Ver en pantalla completa">⛶ Ver en grande</button>}
-      <button onClick={() => correr("pdf", () => descargarPdf(t))} disabled={!!ocupado}>{ocupado === "pdf" ? "…" : "📄 PDF"}</button>
-      <button onClick={() => correr("xls", () => descargarExcel(t))} disabled={!!ocupado}>{ocupado === "xls" ? "…" : "📊 Excel"}</button>
-      <button onClick={onCorreo}>✉️ Correo</button>
+      {onGrande && <button className="h421-hang-btn-grande" onClick={onGrande} title="Ver en pantalla completa">⛶ Ver en grande</button>}
+      <button className="h421-hang-btn-pdf" onClick={() => correr("pdf", () => descargarPdf(t))} disabled={!!ocupado}>{ocupado === "pdf" ? "Generando…" : "📄 PDF"}</button>
+      <button className="h421-hang-btn-excel" onClick={() => correr("xls", () => descargarExcel(t))} disabled={!!ocupado}>{ocupado === "xls" ? "Generando…" : "📊 Excel"}</button>
+      <button className="h421-hang-btn-correo" onClick={onCorreo}>✉️ Correo</button>
     </div>
   );
 }

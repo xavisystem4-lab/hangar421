@@ -813,3 +813,21 @@ html[data-navidad] .h421-hang-cabecera { background: radial-gradient(260px 120px
 .h421-nav-pino-copo { animation: h421-pino-copo linear infinite; }
 @keyframes h421-pino-copo { from { transform: translate(0, -20px); opacity: 0; } 10% { opacity: .85; } 90% { opacity: .85; } to { transform: translate(8px, 270px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .h421-nav-pino-copo { display: none; } }
+
+/* Botones de exportar del reporte de The Hang: rellenos y con color para que se noten (Galaviz, 15/12) */
+.h421-hang-tabla-barra button.h421-hang-btn-pdf,
+.h421-hang-tabla-barra button.h421-hang-btn-excel,
+.h421-hang-tabla-barra button.h421-hang-btn-correo,
+.h421-hang-tabla-barra button.h421-hang-btn-grande {
+  color: #fff; border: 0; font-weight: 800; letter-spacing: .01em; box-shadow: 0 4px 12px rgba(11,30,51,0.18);
+  transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
+}
+.h421-hang-tabla-barra button.h421-hang-btn-pdf { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+.h421-hang-tabla-barra button.h421-hang-btn-excel { background: linear-gradient(135deg, #22c55e, #15803d); }
+.h421-hang-tabla-barra button.h421-hang-btn-correo { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+.h421-hang-tabla-barra button.h421-hang-btn-grande { background: linear-gradient(135deg, #14304d, #0b1e33); }
+.h421-hang-tabla-barra button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 16px rgba(11,30,51,0.25); }
+.h421-hang-tabla-barra button:disabled { opacity: .7; }
+
+/* El chat de The Hang siempre por encima del botón ☰ del menú en celular/tablet. */
+.h421-hang-chat { z-index: 104; }

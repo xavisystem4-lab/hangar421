@@ -2,6 +2,7 @@ import { BadRequestException, Inject, Injectable, Logger, Optional, ServiceUnava
 import * as nodemailer from "nodemailer";
 import { PrismaService } from "../prisma/prisma.service";
 import { CifradoService } from "../common/crypto/cifrado.service";
+import { construirMime, correoDelIdToken, firmarState, urlAutorizacionGmail, verificarState } from "./gmail-api";
 
 export const CIFRADO_CORREO = "CIFRADO_CORREO";
 
@@ -27,7 +28,7 @@ export interface EstadoCorreo {
   configurado: boolean;
   /** De dónde sale la configuración: la empresa la capturó en Admin → Correo, o variables del servidor. */
   origen: "empresa" | "servidor" | null;
-  proveedor: "smtp" | "resend" | null;
+  proveedor: "smtp" | "resend" | "gmail" | null;
   remitente: string | null;
   /** Qué falta configurar, en palabras para el administrador. */
   detalle: string;
@@ -50,6 +51,8 @@ export interface ConfiguracionCorreoVista {
   ultimoError: string | null;
   /** Si no hay configuración de la empresa, qué tiene el servidor por variables de entorno. */
   servidor: EstadoCorreo;
+  /** Envío por la API de Gmail: si el servidor lo permite y si la empresa ya lo conectó. */
+  gmail: { disponible: boolean; conectado: boolean; cuenta: string | null };
 }
 
 export interface GuardarConfiguracionCorreo {
@@ -74,7 +77,10 @@ export const PRESETS_CORREO: Record<ProveedorCorreo, { host: string; puerto: num
 
 interface TransporteResuelto {
   origen: "empresa" | "servidor";
-  tipo: "smtp" | "resend";
+  tipo: "smtp" | "resend" | "gmail";
+  /** Para tipo "gmail": la empresa dueña del refresh_token (caché del access_token). */
+  empresaId?: string;
+  gmailRefresh?: string;
   remitente: string;
   remitenteNombre?: string;
   smtp?: { host: string; puerto: number; seguridad: SeguridadSmtp; usuario: string; password: string };
@@ -108,13 +114,15 @@ export class CorreoService {
   async obtenerConfiguracion(empresaId: string): Promise<ConfiguracionCorreoVista> {
     const fila = this.prisma ? await this.prisma.configuracionCorreo.findUnique({ where: { empresaId } }) : null;
     const servidor = this.estadoServidor();
+    const gmail = { disponible: CorreoService.gmailDisponible(), conectado: !!fila?.gmailRefreshCifrado, cuenta: fila?.gmailCuenta ?? null };
     if (!fila) {
       return {
         existe: false, proveedor: "gmail", ...PRESETS_CORREO.gmail, usuario: "", tienePassword: false,
-        remitenteNombre: "", remitenteCorreo: "", activo: true, ultimaPruebaEn: null, ultimaPruebaOk: null, ultimoError: null, servidor,
+        remitenteNombre: "", remitenteCorreo: "", activo: true, ultimaPruebaEn: null, ultimaPruebaOk: null, ultimoError: null, servidor, gmail,
       };
     }
     return {
+      gmail,
       existe: true,
       proveedor: (fila.proveedor as ProveedorCorreo) ?? "otro",
       host: fila.host,
@@ -148,7 +156,7 @@ export class CorreoService {
     const actual = await this.prisma.configuracionCorreo.findUnique({ where: { empresaId } });
     const password = String(datos.password ?? "");
     const passwordCifrado = password ? this.cifrado.cifrar(password) : actual?.passwordCifrado ?? null;
-    if (!passwordCifrado) throw new BadRequestException("Captura la contraseña (en Gmail, la «contraseña de aplicación»).");
+    if (!passwordCifrado && !actual?.gmailRefreshCifrado) throw new BadRequestException("Captura la contraseña (en Gmail, la «contraseña de aplicación»).");
 
     const comunes = {
       proveedor, host, puerto, seguridad, usuario, passwordCifrado,
@@ -201,6 +209,14 @@ export class CorreoService {
   private async transporteDe(empresaId?: string): Promise<TransporteResuelto | null> {
     if (empresaId && this.prisma && this.cifrado) {
       const fila = await this.prisma.configuracionCorreo.findUnique({ where: { empresaId } });
+      // Gmail por API (HTTPS) primero: en Railway Hobby el SMTP está bloqueado.
+      if (fila?.activo && fila.gmailRefreshCifrado && fila.gmailCuenta && CorreoService.gmailDisponible()) {
+        return {
+          origen: "empresa", tipo: "gmail", empresaId,
+          remitente: fila.gmailCuenta, remitenteNombre: fila.remitenteNombre ?? undefined,
+          gmailRefresh: this.cifrado.descifrar(fila.gmailRefreshCifrado),
+        };
+      }
       if (fila?.activo && fila.passwordCifrado) {
         return {
           origen: "empresa",
@@ -252,7 +268,7 @@ export class CorreoService {
       origen: t.origen,
       proveedor: t.tipo,
       remitente: t.remitente,
-      detalle: t.origen === "empresa" ? `Correo de la empresa (${t.smtp?.host}).` : t.tipo === "resend" ? "Resend configurado en el servidor." : `SMTP ${t.smtp?.host} configurado en el servidor.`,
+      detalle: t.tipo === "gmail" ? `Gmail por API (${t.remitente}).` : t.origen === "empresa" ? `Correo de la empresa (${t.smtp?.host}).` : t.tipo === "resend" ? "Resend configurado en el servidor." : `SMTP ${t.smtp?.host} configurado en el servidor.`,
     };
   }
 
@@ -269,14 +285,15 @@ export class CorreoService {
 
   // ---------------------------------------------------------------- envío
 
-  async enviar(correo: CorreoSaliente, empresaId?: string): Promise<{ enviadoA: string[]; proveedor: "smtp" | "resend"; origen: "empresa" | "servidor" }> {
+  async enviar(correo: CorreoSaliente, empresaId?: string): Promise<{ enviadoA: string[]; proveedor: "smtp" | "resend" | "gmail"; origen: "empresa" | "servidor" }> {
     const t = await this.transporteDe(empresaId);
     if (!t) throw new ServiceUnavailableException(this.estadoServidor().detalle);
     const destinatarios = CorreoService.normalizarDestinatarios(correo.destinatarios);
     if (destinatarios.length === 0) throw new ServiceUnavailableException("No hay destinatarios válidos.");
 
     try {
-      if (t.tipo === "resend") await this.enviarConResend(t, destinatarios, correo);
+      if (t.tipo === "gmail") await this.enviarConGmail(t, destinatarios, correo);
+      else if (t.tipo === "resend") await this.enviarConResend(t, destinatarios, correo);
       else await this.enviarConSmtp(t, destinatarios, correo);
     } catch (e) {
       if (e instanceof ServiceUnavailableException) throw e;
@@ -341,6 +358,103 @@ export class CorreoService {
     if (!respuesta.ok) {
       const cuerpo = await respuesta.text().catch(() => "");
       throw new ServiceUnavailableException(`Resend respondió ${respuesta.status}: ${cuerpo.slice(0, 300)}`);
+    }
+  }
+
+  // ---------------------------------------------------------------- Gmail por API (HTTPS)
+
+  /** Credenciales OAuth del servidor (Google Cloud → Credenciales → ID de cliente OAuth web). */
+  static gmailDisponible(): boolean {
+    return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+  }
+
+  private secretoState(): string {
+    const s = process.env.JWT_ACCESS_SECRET || process.env.PAGOS_CIFRADO_KEY;
+    if (!s) throw new ServiceUnavailableException("Falta JWT_ACCESS_SECRET en el servidor.");
+    return s;
+  }
+
+  /** URL de Google para autorizar el envío. `volverA` es el ERP al que regresa al terminar. */
+  async urlConectarGmail(empresaId: string, redirectUri: string, volverA: string): Promise<{ url: string }> {
+    if (!CorreoService.gmailDisponible()) {
+      throw new ServiceUnavailableException("Falta configurar GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el servidor (ver docs/correo.md).");
+    }
+    const fila = this.prisma ? await this.prisma.configuracionCorreo.findUnique({ where: { empresaId } }) : null;
+    const state = firmarState(`${empresaId}|${volverA}`, this.secretoState());
+    return { url: urlAutorizacionGmail(process.env.GOOGLE_CLIENT_ID!, redirectUri, state, fila?.usuario || undefined) };
+  }
+
+  /** Callback de Google: canjea el código, guarda el refresh_token cifrado y dice a dónde volver. */
+  async completarConexionGmail(code: string, state: string, redirectUri: string): Promise<{ volverA: string; ok: boolean; mensaje: string }> {
+    const contenido = verificarState(state, this.secretoState());
+    if (!contenido) return { volverA: "", ok: false, mensaje: "La autorización expiró o no es válida. Vuelve a intentarlo desde el ERP." };
+    const corte = contenido.indexOf("|");
+    const empresaId = contenido.slice(0, corte);
+    const volverA = contenido.slice(corte + 1);
+    if (!code) return { volverA, ok: false, mensaje: "Google no autorizó el envío." };
+    if (!this.prisma || !this.cifrado) return { volverA, ok: false, mensaje: "El servidor no puede guardar la autorización (falta la llave de cifrado)." };
+
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, redirect_uri: redirectUri, grant_type: "authorization_code" }),
+    });
+    const datos = (await r.json().catch(() => ({}))) as { refresh_token?: string; id_token?: string; access_token?: string; expires_in?: number; error_description?: string };
+    if (!r.ok || !datos.refresh_token) {
+      this.logger.warn(`Gmail OAuth: ${r.status} ${datos.error_description ?? "sin refresh_token"}`);
+      return { volverA, ok: false, mensaje: datos.error_description ?? "Google no entregó el permiso de envío. Vuelve a intentarlo." };
+    }
+    const cuenta = correoDelIdToken(datos.id_token);
+    if (!cuenta) return { volverA, ok: false, mensaje: "No se pudo saber qué cuenta de Google autorizó." };
+    const gmailRefreshCifrado = this.cifrado.cifrar(datos.refresh_token);
+    await this.prisma.configuracionCorreo.upsert({
+      where: { empresaId },
+      update: { gmailRefreshCifrado, gmailCuenta: cuenta, activo: true, ultimaPruebaEn: null, ultimaPruebaOk: null, ultimoError: null },
+      create: { empresaId, proveedor: "gmail", host: PRESETS_CORREO.gmail.host, puerto: PRESETS_CORREO.gmail.puerto, seguridad: PRESETS_CORREO.gmail.seguridad, usuario: cuenta, remitenteCorreo: cuenta, gmailRefreshCifrado, gmailCuenta: cuenta },
+    });
+    if (datos.access_token) this.tokensGmail.set(empresaId, { token: datos.access_token, vence: Date.now() + ((datos.expires_in ?? 3600) - 120) * 1000 });
+    this.logger.log(`Gmail por API conectado para la empresa ${empresaId} (${cuenta})`);
+    return { volverA, ok: true, mensaje: `Conectado: los correos salen de ${cuenta}.` };
+  }
+
+  async desconectarGmail(empresaId: string) {
+    this.tokensGmail.delete(empresaId);
+    if (this.prisma) await this.prisma.configuracionCorreo.updateMany({ where: { empresaId }, data: { gmailRefreshCifrado: null, gmailCuenta: null } });
+    return this.obtenerConfiguracion(empresaId);
+  }
+
+  private readonly tokensGmail = new Map<string, { token: string; vence: number }>();
+
+  private async tokenGmail(t: TransporteResuelto): Promise<string> {
+    const enCache = t.empresaId ? this.tokensGmail.get(t.empresaId) : undefined;
+    if (enCache && enCache.vence > Date.now()) return enCache.token;
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, refresh_token: t.gmailRefresh!, grant_type: "refresh_token" }),
+    });
+    const datos = (await r.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
+    if (!r.ok || !datos.access_token) {
+      throw new ServiceUnavailableException(datos.error === "invalid_grant"
+        ? "Google revocó o venció el permiso de Gmail. En Admin → Correo vuelve a «Conectar con Google»."
+        : `Google no entregó acceso para enviar (${r.status}).`);
+    }
+    if (t.empresaId) this.tokensGmail.set(t.empresaId, { token: datos.access_token, vence: Date.now() + ((datos.expires_in ?? 3600) - 120) * 1000 });
+    return datos.access_token;
+  }
+
+  private async enviarConGmail(t: TransporteResuelto, destinatarios: string[], correo: CorreoSaliente) {
+    const token = await this.tokenGmail(t);
+    const raw = construirMime({ de: t.remitente, deNombre: t.remitenteNombre, para: destinatarios, asunto: correo.asunto, html: correo.html, texto: correo.texto, adjuntos: correo.adjuntos });
+    const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ raw }),
+    });
+    if (!r.ok) {
+      const cuerpo = await r.text().catch(() => "");
+      if (r.status === 401 && t.empresaId) this.tokensGmail.delete(t.empresaId);
+      throw new ServiceUnavailableException(`Gmail respondió ${r.status}: ${cuerpo.slice(0, 300)}`);
     }
   }
 }
