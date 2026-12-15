@@ -4,7 +4,8 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ReportesService } from "../reportes/reportes.service";
 import { InventarioService } from "../inventario/inventario.service";
 import { hoyEnZona, limiteDelDia } from "../pedidos/ventas-consulta";
-import { FECHA, HERRAMIENTAS, accionDeHerramienta, coincide, resolverSucursal, tablaDeResultado, type SucursalBasica, type TablaChat } from "./the-hang.herramientas";
+import { CorreoService } from "../correo/correo.service";
+import { FECHA, HERRAMIENTAS, accionDeHerramienta, coincide, recortarParaModelo, resolverSucursal, tablaDeResultado, type SucursalBasica, type TablaChat } from "./the-hang.herramientas";
 
 export interface Solicitante { empresaId: string; sucursalId?: string; rol: string }
 export interface MensajeChat { rol: "usuario" | "the-hang"; texto: string }
@@ -69,7 +70,7 @@ export class TheHangService {
   /** Se puede reemplazar en pruebas. */
   llamarModelo: (cuerpo: Record<string, unknown>) => Promise<{ content: Bloque[]; stop_reason: string }> = (c) => this.llamarApi(c);
 
-  constructor(private prisma: PrismaService, private reportes: ReportesService, private inventario: InventarioService) {}
+  constructor(private prisma: PrismaService, private reportes: ReportesService, private inventario: InventarioService, private correo: CorreoService) {}
 
   get configurado() {
     return !!process.env.ANTHROPIC_API_KEY;
@@ -138,7 +139,7 @@ export class TheHangService {
         let contenido: string;
         try {
           const resultado = await this.ejecutar(uso.name as string, entrada, { sucursales, quien, activa, zona });
-          contenido = JSON.stringify(resultado);
+          contenido = JSON.stringify(recortarParaModelo(resultado));
           const tabla = tablaDeResultado(uso.name as string, resultado);
           if (tabla) tablas.set(tabla.titulo, tabla);
           const a = accionDeHerramienta(uso.name as string, entrada);
@@ -151,6 +152,36 @@ export class TheHangService {
       mensajes.push({ role: "user", content: resultados });
     }
     return { respuesta: "La consulta se hizo muy larga. ¿La puedes dividir en partes?", acciones: [...acciones.values()].slice(0, 3), tablas: [...tablas.values()].slice(-3) };
+  }
+
+  /**
+   * Manda por correo una tabla que trajo The Hang. El PDF y el Excel los arma el navegador (igual
+   * que los demás reportes del ERP) y llegan en base64; el cuerpo lleva la tabla en HTML.
+   */
+  async enviarReporte(datos: { destinatarios: string | string[]; tabla: TablaChat; nota?: string; pdf?: string; excel?: string }, quien: Solicitante) {
+    const destinatarios = CorreoService.normalizarDestinatarios(datos.destinatarios);
+    if (destinatarios.length === 0) throw new BadRequestException("Escribe al menos un correo válido");
+    if (destinatarios.length > 5) throw new BadRequestException("Máximo 5 destinatarios");
+    const t = datos.tabla;
+    if (!t?.titulo || !Array.isArray(t.columnas) || !Array.isArray(t.filas)) throw new BadRequestException("No hay reporte que enviar");
+    const archivo = nombreArchivo(t.titulo);
+    const adjuntos = [
+      ...(datos.pdf ? [{ nombre: `${archivo}.pdf`, contenidoBase64: base64Valido(datos.pdf), tipo: "application/pdf" }] : []),
+      ...(datos.excel ? [{ nombre: `${archivo}.xlsx`, contenidoBase64: base64Valido(datos.excel), tipo: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }] : []),
+    ];
+    const e = escaparHtml;
+    const nota = String(datos.nota ?? "").trim().slice(0, 1000);
+    const html = `<div style="font-family:Arial,sans-serif;color:#0b1e33">
+<h2 style="margin:0 0 4px">HANGAR 421 · ${e(t.titulo)}</h2>
+<p style="margin:0 0 14px;color:#64748b;font-size:13px">Reporte traído por The Hang, el asistente del ERP.</p>
+${nota ? `<p style="margin:0 0 14px">${e(nota).replace(/\n/g, "<br>")}</p>` : ""}
+<table style="border-collapse:collapse;font-size:13px">
+<thead><tr>${t.columnas.map((c) => `<th style="text-align:left;padding:6px 10px;background:#0b1e33;color:#fff">${e(c)}</th>`).join("")}</tr></thead>
+<tbody>${t.filas.slice(0, 500).map((f, i) => `<tr style="background:${i % 2 ? "#f6f7f8" : "#fff"}">${f.map((v) => `<td style="padding:5px 10px;border-bottom:1px solid #e5e7eb">${e(v)}</td>`).join("")}</tr>`).join("")}</tbody>
+</table>
+<p style="margin-top:18px;color:#94a3b8;font-size:11px">HANGAR 421 ERP · Desarrollado por SoftGala</p></div>`;
+    const texto = [`HANGAR 421 · ${t.titulo}`, nota, "", t.columnas.join(" | "), ...t.filas.slice(0, 500).map((f) => f.join(" | "))].filter((l) => l !== undefined).join("\n");
+    return this.correo.enviar({ destinatarios, asunto: `HANGAR 421 · ${t.titulo}`, html, texto, adjuntos }, quien.empresaId);
   }
 
   /** Ejecuta una herramienta con los permisos de quien pregunta. */
@@ -185,7 +216,7 @@ export class TheHangService {
           sucursal: nombreSuc, desde: e.desde, hasta: e.hasta, productosDistintos: filtradas.length,
           totalPiezas: filtradas.reduce((s, f) => s + f.cantidad, 0),
           totalImporte: Math.round(filtradas.reduce((s, f) => s + f.importe, 0) * 100) / 100,
-          productos: filtradas.slice(0, 40).map((f) => ({ nombre: f.nombre, categoria: f.categoria, cantidad: f.cantidad, importe: f.importe, tickets: f.tickets, variantes: f.variantes.slice(0, 8) })),
+          productos: filtradas.map((f) => ({ nombre: f.nombre, categoria: f.categoria, cantidad: f.cantidad, importe: f.importe, tickets: f.tickets, variantes: f.variantes.slice(0, 8) })),
         };
       }
       case "consumo_insumos": {
@@ -194,7 +225,7 @@ export class TheHangService {
         const filas = r.filas.filter((f) => coincide(e.insumo, f.insumo));
         return {
           sucursal: nombreSuc, desde: r.rango.desde, hasta: r.rango.hasta, meses: r.meses,
-          insumos: filas.slice(0, 60).map((f) => ({
+          insumos: filas.map((f) => ({
             insumo: f.insumo, sucursal: f.sucursal, unidad: f.unidad,
             empaque: f.presentacionNombre && f.presentacionCantidad ? `${f.presentacionNombre} de ${f.presentacionCantidad} ${f.unidad}` : null,
             ventasPorMes: Object.fromEntries(Object.entries(f.porMes).map(([m, c]) => [m, c.ventas])),
@@ -210,7 +241,7 @@ export class TheHangService {
         });
         return {
           sucursal: nombreSuc,
-          insumos: filas.filter((f) => coincide(e.insumo, f.insumo.nombre)).slice(0, 60).map((f) => ({
+          insumos: filas.filter((f) => coincide(e.insumo, f.insumo.nombre)).map((f) => ({
             insumo: f.insumo.nombre, sucursal: ctx.sucursales.find((s) => s.id === f.sucursalId)?.nombre, existencia: Number(f.existencia), minimo: Number(f.minimo), unidad: f.insumo.unidadMedida,
           })),
         };
@@ -235,4 +266,13 @@ export class TheHangService {
     }
     return (await resp.json()) as { content: Bloque[]; stop_reason: string };
   }
+}
+
+const escaparHtml = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const nombreArchivo = (titulo: string) =>
+  titulo.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 ._-]+/g, " ").replace(/\s+/g, "-").replace(/-+/g, "-").toLowerCase().slice(0, 80) || "reporte";
+function base64Valido(b: string): string {
+  const limpio = String(b).replace(/^data:[^,]*,/, "");
+  if (limpio.length > 6_000_000 || !/^[A-Za-z0-9+/=]+$/.test(limpio.slice(0, 500))) throw new BadRequestException("Archivo adjunto inválido o demasiado grande");
+  return limpio;
 }

@@ -43,8 +43,9 @@ describe("The Hang — conversación con herramientas", () => {
         { nombre: "Frappé", categoria: "Frías", subcategoria: null, cantidad: 10, importe: 800, tickets: 9, variantes: [] },
       ]),
     };
-    const s = new TheHangService(prisma, reportes, {} as any);
-    return { s, reportes };
+    const correo: any = { enviar: jest.fn().mockResolvedValue({ enviadoA: ["a@b.com"] }) };
+    const s = new TheHangService(prisma, reportes, {} as any, correo);
+    return { s, reportes, correo };
   }
 
   it("consulta la herramienta, le pasa el resultado al modelo y devuelve la respuesta con su botón", async () => {
@@ -105,5 +106,30 @@ describe("The Hang — adjuntos", () => {
     expect(() => bloquesDeAdjuntos([{ tipo: "imagen", nombre: "x.bmp", mediaType: "image/bmp", datos: "QUJD" }])).toThrow("Formato");
     expect(() => bloquesDeAdjuntos([{ tipo: "pdf", nombre: "x.pdf", datos: "" }])).toThrow("vacío");
     expect(() => bloquesDeAdjuntos(Array(9).fill({ tipo: "texto", nombre: "a", texto: "b" }))).toThrow("Máximo");
+  });
+});
+
+describe("The Hang — enviar reporte por correo", () => {
+  it("manda la tabla en HTML con el PDF y el Excel adjuntos", async () => {
+    const correo: any = { enviar: jest.fn().mockResolvedValue({ enviadoA: ["antonio@hangar.mx"] }) };
+    const s = new TheHangService({} as any, {} as any, {} as any, correo);
+    await s.enviarReporte({
+      destinatarios: "antonio@hangar.mx, no-es-correo",
+      tabla: { titulo: "Consumo de insumos · Benito Juárez · 2026-11-01 al 2026-11-30", columnas: ["Insumo", "Total"], filas: [["Leche <Avena>", "21,300 ml"]] },
+      pdf: "JVBERi0=", excel: "UEsDBA==",
+    }, { empresaId: "e", rol: "ADMIN_CORPORATIVO" });
+    const [c, empresa] = correo.enviar.mock.calls[0];
+    expect(empresa).toBe("e");
+    expect(c.destinatarios).toEqual(["antonio@hangar.mx"]);
+    expect(c.asunto).toBe("HANGAR 421 · Consumo de insumos · Benito Juárez · 2026-11-01 al 2026-11-30");
+    expect(c.html).toContain("Leche &lt;Avena&gt;");
+    expect(c.adjuntos.map((a: any) => a.nombre)).toEqual(["consumo-de-insumos-benito-juarez-2026-11-01-al-2026-11-30.pdf", "consumo-de-insumos-benito-juarez-2026-11-01-al-2026-11-30.xlsx"]);
+  });
+
+  it("pide al menos un correo válido y máximo 5", async () => {
+    const s = new TheHangService({} as any, {} as any, {} as any, { enviar: jest.fn() } as any);
+    const tabla = { titulo: "X", columnas: ["a"], filas: [] };
+    await expect(s.enviarReporte({ destinatarios: "nada", tabla }, { empresaId: "e", rol: "ADMIN_CORPORATIVO" })).rejects.toThrow("correo válido");
+    await expect(s.enviarReporte({ destinatarios: Array.from({ length: 6 }, (_, i) => `a${i}@b.com`), tabla }, { empresaId: "e", rol: "ADMIN_CORPORATIVO" })).rejects.toThrow("Máximo 5");
   });
 });

@@ -115,12 +115,12 @@ export interface TablaChat { titulo: string; columnas: string[]; filas: (string 
 
 const pesos = (n: number) => `$${(Number(n) || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const cant = (n: number, u = "") => `${(Number(n) || 0).toLocaleString("es-MX", { maximumFractionDigits: 1 })}${u ? ` ${u}` : ""}`;
-const MAX_FILAS_CHAT = 12;
+const MAX_FILAS_TABLA = 500;
 
 /** Resumen en tabla de lo que devolvió una herramienta, para "traer el reporte al chat". */
 export function tablaDeResultado(nombre: string, r: any): TablaChat | null {
   if (!r || r.error) return null;
-  const recorta = (filas: (string | number)[][]) => ({ filas: filas.slice(0, MAX_FILAS_CHAT), ...(filas.length > MAX_FILAS_CHAT ? { mas: filas.length - MAX_FILAS_CHAT } : {}) });
+  const recorta = (filas: (string | number)[][]) => ({ filas: filas.slice(0, MAX_FILAS_TABLA), ...(filas.length > MAX_FILAS_TABLA ? { mas: filas.length - MAX_FILAS_TABLA } : {}) });
   const periodo = r.desde && r.hasta ? (r.desde === r.hasta ? r.desde : `${r.desde} al ${r.hasta}`) : "";
   switch (nombre) {
     case "resumen_ventas":
@@ -153,4 +153,15 @@ export function tablaDeResultado(nombre: string, r: any): TablaChat | null {
     default:
       return null;
   }
+}
+
+/** Lo que se le manda al modelo: las listas recortadas para no gastar de más (la tabla completa
+ *  ya la ve el usuario en el chat). */
+export function recortarParaModelo(r: any): any {
+  if (!r || typeof r !== "object") return r;
+  const copia = { ...r };
+  for (const [k, v] of Object.entries(copia)) {
+    if (Array.isArray(v) && v.length > 40) copia[k] = [...v.slice(0, 40), { nota: `…y ${v.length - 40} filas más (ordenadas por cantidad); el usuario las ve completas en la tabla` }];
+  }
+  return copia;
 }

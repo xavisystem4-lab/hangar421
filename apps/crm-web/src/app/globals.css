@@ -665,7 +665,7 @@ html[data-navidad] .h421-hang-cabecera { background: radial-gradient(260px 120px
 .h421-hang-tabla th { text-align: left; padding: 6px 8px; color: var(--h421-gray-400); font-weight: 700; white-space: nowrap; }
 .h421-hang-tabla td { padding: 5px 8px; border-top: 1px solid var(--h421-gray-200); white-space: nowrap; }
 .h421-hang-tabla td:not(:first-child), .h421-hang-tabla th:not(:first-child) { text-align: right; }
-.h421-hang-tabla-mas { padding: 6px 10px; font-size: 11.5px; color: var(--h421-gray-400); border-top: 1px solid var(--h421-gray-200); }
+.h421-hang-tabla-mas { padding: 6px 10px; font-size: 12px; border-top: 1px solid var(--h421-gray-200); }
 .h421-hang-sugerencias { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 38px; }
 .h421-hang-sugerencias button {
   min-height: 0; padding: 7px 11px; border-radius: 999px; font-size: 12.5px; cursor: pointer; text-align: left;
@@ -734,4 +734,55 @@ html[data-navidad] .h421-hang-cabecera { background: radial-gradient(260px 120px
 }
 @media (prefers-reduced-motion: reduce) {
   .h421-hang-asoma img, .h421-hang-mano, .h421-hang-avatar img, .h421-hang-mini, .h421-hang-dedo, .h421-hang-modo-voz { animation: none !important; }
+}
+
+/* Reporte traído por The Hang: barra de acciones, correo y vista en grande */
+.h421-hang-tabla-mas { display: block; width: 100%; text-align: left; min-height: 0; border: 0; background: none; cursor: pointer; color: var(--h421-blue) !important; font-weight: 700; }
+.h421-hang-tabla-barra { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--h421-gray-200); background: var(--h421-gray-50); }
+.h421-hang-tabla-barra button {
+  min-height: 0; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+  background: var(--h421-white); border: 1px solid var(--h421-gray-200); color: var(--h421-navy-texto);
+}
+.h421-hang-tabla-barra button:hover { border-color: var(--h421-amber); }
+.h421-hang-correo { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-top: 1px solid var(--h421-gray-200); background: var(--h421-white); }
+.h421-hang-correo-titulo { font-weight: 800; font-size: 13px; }
+.h421-hang-correo input[type="text"], .h421-hang-correo input:not([type]), .h421-hang-correo textarea {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; font: inherit; font-size: 13px;
+  border: 1px solid var(--h421-gray-200); background: var(--h421-gray-50); color: var(--h421-black); resize: vertical;
+}
+.h421-hang-correo-opciones { display: flex; gap: 14px; font-size: 12.5px; flex-wrap: wrap; }
+.h421-hang-correo-opciones label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.h421-hang-correo-estado { font-size: 12.5px; padding: 6px 8px; border-radius: 8px; background: var(--h421-green-bg); }
+.h421-hang-correo-estado[data-tipo="error"] { background: var(--h421-amber-bg); color: var(--h421-amber-texto); }
+.h421-hang-correo-botones { display: flex; justify-content: flex-end; gap: 8px; }
+.h421-hang-correo-botones button { min-height: 0; padding: 7px 14px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; border: 1px solid var(--h421-gray-200); background: var(--h421-white); color: var(--h421-black); }
+.h421-hang-correo-botones .h421-hang-correo-enviar { background: linear-gradient(135deg, #e8a33d, #ff6a13); border: 0; color: #fff; }
+.h421-hang-correo-botones button:disabled { opacity: .5; }
+
+.h421-hang-visor {
+  position: fixed; inset: 0; z-index: 120; background: rgba(5,13,24,0.6); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center; padding: 24px; animation: h421-hang-abre 260ms ease;
+}
+.h421-hang-visor-caja {
+  width: min(1200px, 100%); height: min(860px, 100%); display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 18px; background: var(--h421-white); color: var(--h421-black); box-shadow: 0 30px 80px rgba(0,0,0,0.4);
+}
+.h421-hang-visor-caja header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; color: #fff; background: linear-gradient(135deg, #14304d, #0b1e33); }
+.h421-hang-visor-caja header img { width: 42px; height: 42px; border-radius: 50%; background: #fff; }
+.h421-hang-visor-caja header input { width: 200px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.1); color: #fff; font: inherit; font-size: 13px; }
+.h421-hang-visor-caja header input::placeholder { color: rgba(255,255,255,0.55); }
+.h421-hang-visor-titulo { font-weight: 800; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h421-hang-visor-sub { font-size: 12px; opacity: .7; }
+.h421-hang-visor-cerrar { width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 10px; border: 0; background: rgba(255,255,255,0.12); color: #fff; font-size: 20px; cursor: pointer; }
+.h421-hang-visor-tabla { flex: 1; overflow: auto; }
+.h421-hang-visor-tabla table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.h421-hang-visor-tabla th { position: sticky; top: 0; background: var(--h421-white); text-align: left; padding: 10px 14px; color: var(--h421-gray-400); font-weight: 800; border-bottom: 2px solid var(--h421-gray-200); white-space: nowrap; }
+.h421-hang-visor-tabla td { padding: 9px 14px; border-bottom: 1px solid var(--h421-gray-200); white-space: nowrap; }
+.h421-hang-visor-tabla tr:nth-child(even) td { background: var(--h421-gray-50); }
+.h421-hang-visor-tabla td:not(:first-child), .h421-hang-visor-tabla th:not(:first-child) { text-align: right; }
+@media (max-width: 860px) {
+  .h421-hang-visor { padding: 0; }
+  .h421-hang-visor-caja { border-radius: 0; height: 100dvh; }
+  .h421-hang-visor-caja header { flex-wrap: wrap; }
+  .h421-hang-visor-caja header input { order: 3; width: 100%; }
 }

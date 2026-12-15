@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import { useAuthCrm } from "@/lib/authClient";
 import { useSucursalActiva } from "@/store/sucursalActiva";
 import { EVENTO_VISTA } from "@/lib/buscadorMenu";
+import { TablaTheHang } from "@/components/TablaTheHang";
 import { ACEPTA, PESO_MAXIMO, pesoAdjuntos, prepararAdjunto, type AdjuntoListo } from "@/lib/adjuntosTheHang";
 
 /**
@@ -47,21 +48,6 @@ function elegirVoz(): SpeechSynthesisVoice | null {
   return es.sort((a, b) => puntaje(b) - puntaje(a))[0] ?? null;
 }
 
-/** Tabla de datos que The Hang "trae" al chat. */
-function TablaChat({ t }: { t: Tabla }) {
-  return (
-    <div className="h421-hang-tabla">
-      <div className="h421-hang-tabla-titulo">📊 {t.titulo}</div>
-      <div style={{ overflowX: "auto" }}>
-        <table>
-          <thead><tr>{t.columnas.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
-          <tbody>{t.filas.map((f, i) => <tr key={i}>{f.map((v, j) => <td key={j}>{v}</td>)}</tr>)}</tbody>
-        </table>
-      </div>
-      {!!t.mas && <div className="h421-hang-tabla-mas">…y {t.mas} más en el reporte completo</div>}
-    </div>
-  );
-}
 
 /** **negritas**, listas con "-" y saltos de línea, sin HTML del modelo. */
 function Formato({ texto }: { texto: string }) {
@@ -390,7 +376,7 @@ export function TheHang() {
                     </div>
                   )}
                   {m.texto && <Formato texto={m.texto} />}
-                  {m.tablas?.map((t) => <TablaChat key={t.titulo} t={t} />)}
+                  {m.tablas?.map((t) => <TablaTheHang key={t.titulo} t={t} />)}
                   {!!m.acciones?.length && (
                     <div className="h421-hang-acciones">
                       {m.acciones.map((a) => <button key={a.href} onClick={() => irA(a.href)}>{a.etiqueta} →</button>)}
