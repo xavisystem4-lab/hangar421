@@ -831,3 +831,19 @@ html[data-navidad] .h421-hang-cabecera { background: radial-gradient(260px 120px
 
 /* El chat de The Hang siempre por encima del botón ☰ del menú en celular/tablet. */
 .h421-hang-chat { z-index: 104; }
+
+/* Login: Chrome pinta de azul claro lo que autocompleta y el ojito (claro) desaparecía. Se
+   mantiene el campo oscuro y el ojito con fondo propio para que siempre se vea. */
+.h421-login-form input:-webkit-autofill,
+.h421-login-form input:-webkit-autofill:hover,
+.h421-login-form input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #fff;
+  caret-color: #fff;
+  -webkit-box-shadow: 0 0 0 1000px rgba(16, 28, 44, 0.96) inset;
+  box-shadow: 0 0 0 1000px rgba(16, 28, 44, 0.96) inset;
+  transition: background-color 9999s ease-out 0s;
+}
+.h421-login-pass button {
+  background: rgba(255, 255, 255, 0.12); color: #fff; border: 1px solid rgba(255, 255, 255, 0.18); z-index: 1;
+}
+.h421-login-pass button:hover { background: rgba(255, 255, 255, 0.22); }
