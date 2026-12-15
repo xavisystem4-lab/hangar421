@@ -29,7 +29,7 @@ interface Mensaje {
 const ROLES = ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"];
 const SUGERENCIAS = [
   "¿Cuánto vendimos hoy?",
-  "Consumo por tipos de leche por sucursal",
+  "Consumo de tipo de leche por mes",
   "Productos más vendidos de la semana",
   "¿Qué insumos están por debajo del mínimo?",
 ];
