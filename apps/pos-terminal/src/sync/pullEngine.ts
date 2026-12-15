@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from "expo-sqlite";
+import { guardarOrigenesRemotos } from "../db/origenesClienteRepo";
 import { conLimite, LIMITE_DESCARGA_MS } from "./conLimite";
 import type { SyncPullResponse } from "@hangar421/shared";
 import { abrirBaseDeDatos } from "../db/database";
@@ -75,6 +76,11 @@ export const refrescarCatalogo = unaALaVez(async function refrescarCatalogo(): P
   // tiene el endpoint y la venta sigue con los precios de catálogo.
   const promociones = await erpFetch<any[]>("/catalogo/promociones").catch(() => null);
   if (Array.isArray(promociones)) await guardarPromocionesRemotas(db, promociones);
+
+  // "¿De dónde viene el cliente?" de esta sucursal. Best-effort: un ERP anterior no tiene el
+  // endpoint y la tablet simplemente no pregunta.
+  const origenes = await erpFetch<any[]>(`/origenes-cliente?sucursalId=${sucursalId}`).catch(() => null);
+  if (Array.isArray(origenes)) await guardarOrigenesRemotos(db, sucursalId, origenes);
 });
 
 /** Trae insumos y existencias por los mismos endpoints REST que usa el ERP web

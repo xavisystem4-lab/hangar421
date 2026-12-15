@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useCarritoStore, type ItemCarrito } from "../store/carritoStore";
+import { listarOrigenesCliente, type OrigenCliente } from "../db/origenesClienteRepo";
 import { useAuthLocalStore } from "../store/authLocalStore";
 import { solicitarAltaProducto } from "../db/solicitudesProductoRepo";
 import { sincronizarPronto } from "../sync/syncEngine";
@@ -24,7 +25,11 @@ import type { Promocion } from "@hangar421/shared";
  *  se puede editar desde Admin → Catálogo, y si se enlaza el ERP el catálogo real lo reemplaza
  *  (ver catalogoSyncRepo.upsertCatalogo). */
 export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () => void; categoriaSugerida?: string | null }) {
-  const { items, agregarItem, quitarItem, editarItem, cambiarCantidad, totales, nombreCliente, nombrePreguntado, fijarNombreCliente, marcarNombrePreguntado, enEspera, ponerEnEspera, retomarEspera, descartarEspera } = useCarritoStore();
+  const { items, agregarItem, quitarItem, editarItem, cambiarCantidad, totales, nombreCliente, nombrePreguntado, fijarNombreCliente, marcarNombrePreguntado, origenCliente, fijarOrigenCliente, enEspera, ponerEnEspera, retomarEspera, descartarEspera } = useCarritoStore();
+  /** "¿De dónde viene el cliente?" de esta sucursal (vacío = no se pregunta, p. ej. Mecánicos). */
+  const [origenes, setOrigenes] = useState<OrigenCliente[]>([]);
+  /** Se intentó cobrar sin elegir de dónde viene: se resalta la pregunta. */
+  const [faltaOrigen, setFaltaOrigen] = useState(false);
   const [pidiendoNombre, setPidiendoNombre] = useState(false);
   // Modal para apartar el pedido (cliente sin cambio, fue a su carro…) con nombre o descripción.
   const [apartando, setApartando] = useState(false);
@@ -121,6 +126,27 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
   useEffect(() => {
     cargar();
   }, []);
+
+  // La lista de lugares se relee al empezar cada pedido: así un cambio en el ERP se ve sin
+  // reiniciar la app.
+  useEffect(() => {
+    if (items.length > 1) return;
+    abrirBaseDeDatos().then(listarOrigenesCliente).then(setOrigenes).catch(() => {});
+  }, [items.length]);
+  useEffect(() => { if (origenCliente) setFaltaOrigen(false); }, [origenCliente]);
+
+  /** En las sucursales que lo preguntan (Benito Juárez) no se cobra sin saber de dónde viene el
+   *  cliente; un pedido de DiDi no lo lleva. Se relee la lista por si llegó después de abrir. */
+  async function intentarCobrar() {
+    const lista = await listarOrigenesCliente(await abrirBaseDeDatos()).catch(() => origenes);
+    setOrigenes(lista);
+    if (lista.length > 0 && !pedidoDidi && !origenCliente) {
+      setFaltaOrigen(true);
+      Alert.alert("¿De dónde viene el cliente?", "Elige una opción debajo del nombre del pedido para poder cobrar.");
+      return;
+    }
+    onCobrar();
+  }
 
   // Al llegar desde un aviso de DiDi (notificación de la app de DiDi en esta tablet) se abre
   // directo el grupo DIDI: el cajero captura los productos del pedido sin buscar la categoría.
@@ -353,6 +379,31 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
             <Text style={{ color: colores.textoSecundario }}>{nombreCliente ? "✎" : "+"}</Text>
           </TouchableOpacity>
         )}
+        {/* De dónde viene el cliente: solo en las sucursales con lugares en el ERP. Obligatorio
+            para cobrar (ver intentarCobrar). */}
+        {!pedidoDidi && origenes.length > 0 && items.length > 0 && (
+          <View style={[estilos.filaOrigen, faltaOrigen && { borderColor: colores.red }]}>
+            <Text style={{ color: faltaOrigen ? colores.red : colores.textoSecundario, fontSize: 12, fontWeight: "700", marginBottom: 6 }}>
+              📍 ¿De dónde viene el cliente?{origenCliente ? "" : " (obligatorio)"}
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {origenes.map((o) => {
+                const elegido = origenCliente?.id === o.id;
+                return (
+                  <TouchableOpacity
+                    key={o.id}
+                    onPress={() => fijarOrigenCliente(elegido ? null : { id: o.id, nombre: o.nombre })}
+                    style={[estilos.chipOrigen, elegido && { backgroundColor: colores.navy, borderColor: colores.navy }]}
+                    accessibilityLabel={`El cliente viene de ${o.nombre}`}
+                    accessibilityState={{ selected: elegido }}
+                  >
+                    <Text style={{ color: elegido ? "#fff" : colores.texto, fontWeight: elegido ? "800" : "500" }}>{o.nombre}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
         <ScrollView style={{ maxHeight: 160 }}>
           {items.map((item) => (
             <View key={item.id} style={estilos.filaItem}>
@@ -426,7 +477,7 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={onCobrar}
+            onPress={intentarCobrar}
             disabled={items.length === 0}
             style={[estilos.botonCobrar, items.length === 0 && { opacity: 0.5 }]}
           >
@@ -544,6 +595,8 @@ function crearEstilos(colores: ReturnType<typeof usarColores>) {
     totalImporte: { fontSize: 19, fontWeight: "800", color: colores.navyTexto },
     // 52 de alto es el mínimo cómodo para el pulgar en una tablet de mostrador; se mantiene
     // aunque la barra sea ahora más baja en total.
+    filaOrigen: { borderWidth: 1, borderColor: colores.borde, borderRadius: 10, padding: 8, marginBottom: 6 },
+    chipOrigen: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colores.borde, alignItems: "center", justifyContent: "center", backgroundColor: colores.superficie },
     botonCobrar: {
       backgroundColor: colores.green, borderRadius: 12,
       paddingHorizontal: 20, minHeight: 52, flexShrink: 1, minWidth: 170,

@@ -233,3 +233,26 @@ describe("cambiarMetodoPago", () => {
     expect(encolados).toHaveLength(0);
   });
 });
+
+// Benito Juárez (14/12): "¿De dónde viene el cliente?" se guarda en la venta y viaja al ERP.
+describe("confirmarVenta — origen del cliente", () => {
+  it("guarda el lugar en la venta local y lo manda en el pedido", async () => {
+    const { db, de } = baseFalsa();
+    await confirmarVenta(db, {
+      items: ITEMS, pagos: [{ metodo: "EFECTIVO", monto: 250 }], totales: TOTALES, turnoId: "t-1", usuarioId: "u-1",
+      origenCliente: { id: "o-gym", nombre: "Gimnasio" },
+    });
+    const insert = de("INSERT INTO ventas")[0];
+    expect(insert.sql).toContain("origen_cliente_id, origen_cliente");
+    expect(insert.params.slice(-2)).toEqual(["o-gym", "Gimnasio"]);
+    const pedido = encolados.find((e) => e.entidad === "PEDIDO").payload;
+    expect(pedido).toEqual(expect.objectContaining({ origenClienteId: "o-gym", origenClienteNombre: "Gimnasio" }));
+  });
+
+  it("sin lugar (Mecánicos) la venta queda igual que antes", async () => {
+    const { db, de } = baseFalsa();
+    await confirmarVenta(db, { items: ITEMS, pagos: [{ metodo: "EFECTIVO", monto: 250 }], totales: TOTALES, turnoId: "t-1", usuarioId: "u-1" });
+    expect(de("INSERT INTO ventas")[0].params.slice(-2)).toEqual([null, null]);
+    expect(encolados.find((e) => e.entidad === "PEDIDO").payload.origenClienteId).toBeUndefined();
+  });
+});

@@ -72,6 +72,8 @@ export async function confirmarVenta(
     usuarioId: string;
     /** Nombre del pedido para entregarlo (ticket + comanda). Opcional. */
     nombreCliente?: string | null;
+    /** De dónde viene el cliente (solo en sucursales que lo preguntan). */
+    origenCliente?: { id: string; nombre: string } | null;
   },
   opciones: OpcionesVenta = {},
 ): Promise<VentaConfirmada> {
@@ -125,10 +127,11 @@ export async function confirmarVenta(
 
     await db.runAsync(
       `INSERT INTO ventas
-         (id, sucursal_id, folio_local, folio_dia, mesa_id, cliente_id, estado, subtotal, descuento_monto, impuestos, total, canal_origen, turno_id, usuario_id, notas, created_at, updated_at, idempotency_key, nombre_cliente, plataforma)
-       VALUES (?, ?, ?, ?, NULL, NULL, 'COBRADA', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, sucursal_id, folio_local, folio_dia, mesa_id, cliente_id, estado, subtotal, descuento_monto, impuestos, total, canal_origen, turno_id, usuario_id, notas, created_at, updated_at, idempotency_key, nombre_cliente, plataforma, origen_cliente_id, origen_cliente)
+       VALUES (?, ?, ?, ?, NULL, NULL, 'COBRADA', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ventaId, sucursalId, folioLocal, folioDia, totales.subtotal, totales.descuentoTotal, totales.impuesto, totales.total,
       canalOrigen, datos.turnoId, datos.usuarioId, opciones.notas ?? null, ahora, ahora, idempotencyKeyVenta, nombreCliente, opciones.plataforma ?? null,
+      datos.origenCliente?.id ?? null, datos.origenCliente?.nombre ?? null,
     );
 
     const itemsPayload: {
@@ -253,6 +256,9 @@ export async function confirmarVenta(
         // El turno viaja con la venta: es lo que permite al ERP saber qué ventas pertenecen a
         // cada corte sin deducirlo por el cajero (ver CajaService.filtroVentasDelTurno).
         turnoId: datos.turnoId ?? undefined,
+        // De dónde viene el cliente (Benito Juárez): el ERP lo cuenta en su reporte.
+        origenClienteId: datos.origenCliente?.id,
+        origenClienteNombre: datos.origenCliente?.nombre,
         items: itemsPayload,
         enviarInmediato: true,
       },

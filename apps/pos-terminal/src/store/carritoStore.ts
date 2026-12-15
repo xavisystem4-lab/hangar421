@@ -37,6 +37,9 @@ interface CarritoState {
    *  haya dicho que no (se reinicia al limpiar el carrito). */
   nombrePreguntado: boolean;
   fijarNombreCliente: (nombre: string | null) => void;
+  /** De dónde viene el cliente (solo en sucursales que lo preguntan, ver origenesClienteRepo). */
+  origenCliente: { id: string; nombre: string } | null;
+  fijarOrigenCliente: (origen: { id: string; nombre: string } | null) => void;
   marcarNombrePreguntado: () => void;
   /** Pedido de DiDi (lista "en preparación") que se está cobrando con este carrito: al confirmar
    *  la venta se marca como cobrado. null = venta normal. */
@@ -67,6 +70,8 @@ export const useCarritoStore = create<CarritoState>((set, get) => ({
   items: [],
   nombreCliente: null,
   nombrePreguntado: false,
+  origenCliente: null,
+  fijarOrigenCliente: (origen) => set({ origenCliente: origen }),
   pedidoDidiId: null,
 
   cargarPedidoDidi: (pedidoDidiId, nombre, items) =>
@@ -88,7 +93,7 @@ export const useCarritoStore = create<CarritoState>((set, get) => ({
     set((s) => ({
       items: s.items.map((i) => (i.id === itemId ? { ...i, cantidad: Math.max(1, i.cantidad + delta) } : i)).filter((i) => i.cantidad > 0),
     })),
-  limpiar: () => set({ items: [], nombreCliente: null, nombrePreguntado: false, pedidoDidiId: null }),
+  limpiar: () => set({ items: [], nombreCliente: null, nombrePreguntado: false, origenCliente: null, pedidoDidiId: null }),
 
   enEspera: [],
   ponerEnEspera: (descripcion) =>
@@ -97,7 +102,7 @@ export const useCarritoStore = create<CarritoState>((set, get) => ({
       const nombre = normalizarNombreCliente(descripcion) ?? s.nombreCliente;
       return {
         enEspera: apartar(s.enEspera, { items: s.items, nombreCliente: nombre, pedidoDidiId: s.pedidoDidiId }, uuid7(), new Date()),
-        items: [], nombreCliente: null, nombrePreguntado: false, pedidoDidiId: null,
+        items: [], nombreCliente: null, nombrePreguntado: false, origenCliente: null, pedidoDidiId: null,
       };
     }),
   retomarEspera: (id) =>
@@ -110,6 +115,8 @@ export const useCarritoStore = create<CarritoState>((set, get) => ({
         nombreCliente: r.retomado.nombreCliente,
         // Ya tiene nombre (o se le puso descripción): no se vuelve a preguntar.
         nombrePreguntado: true,
+        // El lugar de origen no se guarda al apartar: se vuelve a elegir antes de cobrar.
+        origenCliente: null,
         pedidoDidiId: r.retomado.pedidoDidiId,
       };
     }),

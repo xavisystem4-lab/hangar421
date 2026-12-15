@@ -54,7 +54,7 @@ const TECLAS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "borrar"]
  *  sola. La impresión (Fase 2e) queda deliberadamente FUERA de esta pantalla — nunca bloquea ni
  *  puede hacer fallar una venta ya confirmada. */
 export function PosCobroScreen({ onCerrar, onCobrado }: { onCerrar: () => void; onCobrado: (ventaId: string, folio: number, total: number) => void }) {
-  const { items, totales, limpiar, nombreCliente, pedidoDidiId } = useCarritoStore();
+  const { items, totales, limpiar, nombreCliente, origenCliente, pedidoDidiId } = useCarritoStore();
   const { usuario } = useAuthLocalStore();
   const colores = usarColores();
   const estilos = useMemo(() => crearEstilos(colores), [colores]);
@@ -326,7 +326,7 @@ export function PosCobroScreen({ onCerrar, onCobrado }: { onCerrar: () => void; 
       if (!turno) throw new Error("No hay un turno de caja abierto — abre caja antes de cobrar.");
       const venta = await confirmarVenta(
         db,
-        { items, pagos: pagosFinales, totales: t, turnoId: turno.id, usuarioId: usuario.id, nombreCliente },
+        { items, pagos: pagosFinales, totales: t, turnoId: turno.id, usuarioId: usuario.id, nombreCliente, origenCliente },
         {
           ...(cortesia ? { cortesia: { motivo: motivoCortesia(cortesia.nombre, items, extrasCobrados), autorizadoPorId: cortesia.id } } : {}),
           ...(conDescuentos && !cortesia ? { descuentos } : {}),

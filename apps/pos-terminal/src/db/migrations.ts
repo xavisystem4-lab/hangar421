@@ -826,6 +826,26 @@ export const MIGRACIONES: Migracion[] = [
       `);
     },
   },
+  {
+    version: 27,
+    nombre: "origen_cliente",
+    up: async (db) => {
+      // "¿De dónde viene el cliente?" (Benito Juárez, 14/12): lista por sucursal que baja del ERP
+      // (copia de solo lectura) y el lugar elegido en cada venta.
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS origenes_cliente (
+          id TEXT PRIMARY KEY,
+          sucursal_id TEXT NOT NULL,
+          nombre TEXT NOT NULL,
+          orden INTEGER NOT NULL DEFAULT 0,
+          activo INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS idx_origenes_cliente_sucursal ON origenes_cliente(sucursal_id);
+        ALTER TABLE ventas ADD COLUMN origen_cliente_id TEXT;
+        ALTER TABLE ventas ADD COLUMN origen_cliente TEXT;
+      `);
+    },
+  },
 ];
 
 /** Corre, en orden, toda migración con `version` mayor a la ya aplicada — cada una dentro de su

@@ -251,6 +251,20 @@ export class PedidosService {
 
   /** Zona de la sucursal; si es el consolidado, la de la empresa a través de su primera
    *  sucursal. El `default` del esquema es America/Mexico_City, así que siempre hay una. */
+  /**
+   * De dónde viene el cliente (Benito Juárez: gimnasio, hotel…). Si el lugar no es de esa sucursal
+   * o ya no existe, se guarda solo el nombre que mandó la tablet: la venta nunca se rechaza por esto.
+   */
+  private async origenDelPedido(sucursalId: string, origenClienteId?: string | null, nombre?: string | null) {
+    if (!origenClienteId && !nombre) return {};
+    const origen = origenClienteId
+      ? await this.prisma.origenCliente.findUnique({ where: { id: origenClienteId }, select: { id: true, sucursalId: true, nombre: true } })
+      : null;
+    if (origen && origen.sucursalId === sucursalId) return { origenClienteId: origen.id, origenClienteNombre: origen.nombre };
+    const texto = nombre ? String(nombre).trim().slice(0, 40) : "";
+    return texto ? { origenClienteNombre: texto } : {};
+  }
+
   private async zonaHoraria(sucursalId: string | undefined, empresaId: string): Promise<string> {
     const sucursal = sucursalId
       ? await this.prisma.sucursal.findUnique({ where: { id: sucursalId }, select: { timezone: true } })
@@ -361,6 +375,7 @@ export class PedidosService {
           turnoId: turnoId ?? null,
           canalOrigen: dto.canalOrigen,
           notasGenerales: dto.notasGenerales,
+          ...(await this.origenDelPedido(dto.sucursalId, dto.origenClienteId, dto.origenClienteNombre)),
           idempotencyKey: dto.idempotencyKey,
           subtotal,
           impuesto,

@@ -77,6 +77,10 @@ export class CrearPedidoDto {
   @ApiProperty({ enum: CanalOrigen }) @IsEnum(CanalOrigen) canalOrigen!: CanalOrigen;
   @ApiPropertyOptional() @IsOptional() @IsString() notasGenerales?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() idempotencyKey?: string;
+  /** De dónde viene el cliente (solo en sucursales que lo preguntan, ver OrigenCliente). */
+  @ApiPropertyOptional() @IsOptional() @IsString() origenClienteId?: string;
+  /** Nombre del lugar tal como lo vio la tablet; respaldo si el id ya no es de esta sucursal. */
+  @ApiPropertyOptional() @IsOptional() @IsString() origenClienteNombre?: string;
   /** true si se crea y se envía a cocina en un solo paso (p.ej. al llegar de la cola offline). */
   @ApiPropertyOptional() @IsOptional() enviarInmediato?: boolean;
   @ApiProperty({ type: [ItemPedidoDto] })
