@@ -1,4 +1,5 @@
 import NetInfo, { type NetInfoState } from "@react-native-community/netinfo";
+import { AppState, type AppStateStatus } from "react-native";
 import { actualizarDesdeErp, procesarCola } from "./syncEngine";
 
 /**
@@ -13,7 +14,15 @@ import { actualizarDesdeErp, procesarCola } from "./syncEngine";
  * `isConnected` es true y cualquier petición al ERP falla.
  */
 let desuscribir: (() => void) | null = null;
+let desuscribirApp: (() => void) | null = null;
 let habiaRed: boolean | null = null;
+let estadoApp: AppStateStatus = AppState.currentState;
+
+/** Reconectar con el ERP ya: subir lo pendiente (con su latido) y bajar lo que cambió. */
+function reconectarYa(): void {
+  procesarCola(true).catch(() => undefined);
+  actualizarDesdeErp().catch(() => undefined);
+}
 
 /** `null` en `isInternetReachable` significa "todavía comprobando" — no se trata como pérdida
  *  de red para no disparar falsas transiciones al arrancar. */
@@ -31,16 +40,24 @@ export function iniciarEscuchaDeRed(): void {
     // seguidas cuando el wifi parpadea, que es justo cuando menos conviene insistir.
     // Además de subir lo pendiente, se baja lo que cambió en el ERP mientras no había red: si
     // no, la tablet esperaba al siguiente ciclo del catálogo para enterarse.
-    if (recuperada) {
-      procesarCola(true).catch(() => undefined);
-      actualizarDesdeErp().catch(() => undefined);
-    }
+    if (recuperada) reconectarYa();
   });
+  // Al volver la app al frente (la tablet se desbloquea, o regresan de otra app) se reconecta en
+  // ese momento: con la app en segundo plano Android pausa los temporizadores y el ERP la ve
+  // "sin conexión" hasta el siguiente ciclo. Así se enlaza en cuanto alguien la vuelve a usar.
+  const sub = AppState.addEventListener("change", (siguiente) => {
+    const volvio = estadoApp !== "active" && siguiente === "active";
+    estadoApp = siguiente;
+    if (volvio) reconectarYa();
+  });
+  desuscribirApp = () => sub.remove();
 }
 
 export function detenerEscuchaDeRed(): void {
   desuscribir?.();
   desuscribir = null;
+  desuscribirApp?.();
+  desuscribirApp = null;
   habiaRed = null;
 }
 

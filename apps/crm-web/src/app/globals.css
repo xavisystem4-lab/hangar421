@@ -786,3 +786,24 @@ html[data-navidad] .h421-hang-cabecera { background: radial-gradient(260px 120px
   .h421-hang-visor-caja header { flex-wrap: wrap; }
   .h421-hang-visor-caja header input { order: 3; width: 100%; }
 }
+
+/* Pino de Navidad en el espacio libre del menú (components/PinoNavidad.tsx) */
+.h421-nav-pino {
+  flex: 1 1 0; min-height: 0; display: flex; align-items: flex-end; justify-content: center;
+  padding: 12px 8px 4px; pointer-events: none; overflow: hidden;
+}
+.h421-nav-pino svg { width: 100%; max-width: 210px; height: 100%; max-height: 270px; min-height: 0; }
+.h421-nav-pino-foco { filter: drop-shadow(0 0 3px currentColor); animation: h421-pino-foco 1.8s ease-in-out infinite; }
+@keyframes h421-pino-foco { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.h421-nav-pino-esfera { animation: h421-pino-esfera 4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
+@keyframes h421-pino-esfera { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+.h421-nav-pino-halo { animation: h421-pino-halo 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes h421-pino-halo { 0%, 100% { opacity: .5; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.15); } }
+@media (max-height: 640px) { .h421-nav-pino { display: none; } }
+@media (prefers-reduced-motion: reduce) { .h421-nav-pino-foco, .h421-nav-pino-esfera, .h421-nav-pino-halo { animation: none; } }
+
+/* Botones de exportar del reporte de The Hang: más grandes (Galaviz, 15/12) */
+.h421-hang-tabla-barra { gap: 8px; padding: 10px; }
+.h421-hang-tabla-barra button { padding: 9px 16px; font-size: 14px; border-radius: 12px; border-width: 1.5px; }
+.h421-hang-visor-caja .h421-hang-tabla-barra { padding: 12px 16px; gap: 10px; }
+.h421-hang-visor-caja .h421-hang-tabla-barra button { padding: 11px 22px; font-size: 15px; }

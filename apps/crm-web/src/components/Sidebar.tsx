@@ -10,6 +10,7 @@ import { usarSolicitudesPendientes } from "@/lib/solicitudes";
 import { IconoMenu, type NombreIcono } from "@/components/IconoMenu";
 import { LogoHangar } from "@/components/LogoHangar";
 import { Foquitos, useNavidad } from "@/components/Navidad";
+import { PinoNavidad } from "@/components/PinoNavidad";
 import { EVENTO_VISTA, buscarOpciones } from "@/lib/buscadorMenu";
 
 const ADMINS = ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[];
@@ -291,6 +292,7 @@ export function Sidebar({ abierto, onCerrar, colapsado: colapsadoEscritorio = fa
             </div>
           );
         })}
+        {navidad && !colapsado && <PinoNavidad />}
       </nav>
       )}
 
