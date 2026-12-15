@@ -55,3 +55,24 @@ Si están definidas ambas opciones, gana Resend.
 
 `GET /api/v1/inventario/reporte/correo` (con sesión) devuelve `{ configurado, proveedor, remitente, detalle }`.
 Los errores del proveedor llegan al ERP tal cual (p. ej. credenciales SMTP rechazadas).
+
+## Gmail por API (recomendado en Railway Hobby)
+
+Railway, en los planes Free/Trial/Hobby, bloquea el SMTP de salida (puertos 25, 465, 587 y
+2525): la contraseña de aplicación de Gmail nunca conecta. La API de Gmail va por HTTPS, es
+gratuita y sigue saliendo de la misma cuenta.
+
+1. Google Cloud Console → crear proyecto → **APIs y servicios → Biblioteca → Gmail API → Habilitar**.
+2. **Pantalla de consentimiento OAuth**: tipo *Externo*, nombre "HANGAR 421 ERP", correo de
+   soporte; en *Usuarios de prueba* agrega la cuenta que envía. Luego **Publicar app** (en
+   modo *Prueba* el permiso vence a los 7 días).
+3. **Credenciales → Crear credenciales → ID de cliente de OAuth → Aplicación web**, con URI de
+   redireccionamiento autorizado:
+   `https://<backend>/api/v1/correo/gmail/callback`
+4. En Railway (backend): `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Opcional:
+   `GOOGLE_REDIRECT_URI` si el backend está detrás de otro dominio.
+5. ERP → Administración → Correo → **Conectar con Google** con la cuenta que envía. Google
+   avisará que la app no está verificada: *Configuración avanzada → Ir a HANGAR 421 ERP*.
+
+El refresh_token queda cifrado en `configuracion_correo.gmailRefreshCifrado` y, si existe, se
+usa antes que el SMTP. Solo pide el permiso `gmail.send` (enviar, no leer).

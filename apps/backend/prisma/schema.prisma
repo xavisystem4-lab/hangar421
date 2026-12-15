@@ -1677,6 +1677,10 @@ model ConfiguracionCorreo {
   seguridad        String    @default("STARTTLS") // STARTTLS | SSL | NINGUNA
   usuario          String
   passwordCifrado  String?
+  // Envío por la API de Gmail (HTTPS): Railway Hobby bloquea el SMTP. refresh_token cifrado y la
+  // cuenta que lo autorizó con "Conectar con Google". Si existe, se usa antes que el SMTP.
+  gmailRefreshCifrado String?
+  gmailCuenta         String?
   remitenteNombre  String?
   remitenteCorreo  String?
   activo           Boolean   @default(true)

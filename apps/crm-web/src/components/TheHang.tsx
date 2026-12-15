@@ -36,15 +36,16 @@ const SUGERENCIAS = [
 const VOZ_IDIOMA = "es-MX";
 const CLAVE_MODO_VOZ = "h421-hang-voz";
 /** Lo primero que dice en modo conversación mientras busca la respuesta. */
-const ACUSES = ["Claro, enseguida. Deja lo busco.", "Va, dame un segundo y lo reviso.", "Con gusto, déjame buscarlo.", "Ahorita te lo traigo, dame chance."];
+const ACUSES = ["¡Claro! Enseguida, deja lo busco.", "¡Va! Dame un segundito y lo checo.", "¡Sale! Déjame buscarlo.", "¡Órale! Ahorita te lo traigo."];
 
-/** Voz masculina en español: las "Natural/Online" de Edge (Jorge, Raúl…) suenan muy humanas. */
+/** Voz masculina en español. Las "Natural/Online" de Edge (Jorge, Gerardo…) son las más humanas
+ *  y pesan más que el nombre: una voz natural suena mejor que una robótica de hombre. */
 function elegirVoz(): SpeechSynthesisVoice | null {
   const voces = window.speechSynthesis?.getVoices() ?? [];
   const es = voces.filter((v) => v.lang.toLowerCase().startsWith("es"));
   const hombre = /jorge|ra[uú]l|pablo|[aá]lvaro|diego|gerardo|enrique|carlos|juan|tom[aá]s|dar[ií]o|alonso|liberto|arnau|andr[eé]s|male|hombre/i;
   const puntaje = (v: SpeechSynthesisVoice) =>
-    (hombre.test(v.name) ? 10 : 0) + (/natural|online|neural/i.test(v.name) ? 5 : 0) + (v.lang === "es-MX" ? 3 : v.lang === "es-US" ? 2 : 0) - (/female|mujer|helena|sabina|paulina|monica|m[oó]nica|laura|elvira|dalia/i.test(v.name) ? 20 : 0);
+    (hombre.test(v.name) ? 10 : 0) + (/natural|online|neural/i.test(v.name) ? 12 : 0) + (v.localService ? 0 : 2) + (v.lang === "es-MX" ? 3 : v.lang === "es-US" ? 2 : 0) - (/female|mujer|helena|sabina|paulina|monica|m[oó]nica|laura|elvira|dalia/i.test(v.name) ? 20 : 0);
   return es.sort((a, b) => puntaje(b) - puntaje(a))[0] ?? null;
 }
 
@@ -267,20 +268,37 @@ export function TheHang() {
     reconocimiento.current?.stop?.();
     setEscuchando(false);
   }
-  /** Habla con voz masculina. Las frases se encolan: el acuse y luego la respuesta. */
+  /**
+   * Habla con voz de chavo joven (Galaviz, 15/12: "más natural, como adolescente, más fluido"):
+   * tono un poco más agudo y ritmo ágil. Se parte por frases y se encolan: Chrome corta las
+   * lecturas largas a los ~15 s y una frase a la vez suena más fluida. El acuse y la respuesta
+   * se encolan uno tras otro.
+   */
   function hablar(contenido: string, i = -1, alTerminar?: () => void) {
     const s = window.speechSynthesis;
     if (!s) { alTerminar?.(); return; }
-    const u = new SpeechSynthesisUtterance(contenido.replace(/\*\*/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/[📊👋🎤🔊]/gu, ""));
-    u.lang = VOZ_IDIOMA;
+    const limpio = contenido
+      .replace(/\*\*/g, "")
+      .replace(/^\s*[-•]\s+/gm, "")
+      .replace(/\p{Extended_Pictographic}/gu, "")
+      .replace(/\s*\n+\s*/g, ". ")
+      .replace(/\.\s*\./g, ".")
+      .trim();
+    const frases = limpio.match(/[^.!?¿¡]+[.!?]*|[¿¡][^?!]+[?!]/g)?.map((f) => f.trim()).filter(Boolean) ?? [limpio];
     const voz = elegirVoz();
-    if (voz) { u.voice = voz; u.lang = voz.lang; }
-    // Un poco más grave si la voz no es de hombre de fábrica.
-    u.pitch = voz && /jorge|ra[uú]l|pablo|[aá]lvaro|diego|gerardo|enrique|carlos|juan|tom[aá]s|dar[ií]o|alonso|male/i.test(voz.name) ? 1 : 0.8;
-    u.rate = 1.02;
-    u.onstart = () => setHablando(i);
-    u.onend = () => { setHablando(null); alTerminar?.(); };
-    s.speak(u);
+    const natural = !!voz && /natural|online|neural/i.test(voz.name);
+    frases.forEach((frase, k) => {
+      const u = new SpeechSynthesisUtterance(frase);
+      u.lang = voz?.lang ?? VOZ_IDIOMA;
+      if (voz) u.voice = voz;
+      // Voz juvenil: más aguda que la de fábrica; las naturales ya traen buena entonación y
+      // aguantan menos ajuste sin sonar raras.
+      u.pitch = natural ? 1.15 : 1.25;
+      u.rate = natural ? 1.08 : 1.12;
+      if (k === 0) u.onstart = () => setHablando(i);
+      if (k === frases.length - 1) u.onend = () => { setHablando(null); alTerminar?.(); };
+      s.speak(u);
+    });
   }
   function leerEnVoz(i: number, contenido: string) {
     const s = window.speechSynthesis;

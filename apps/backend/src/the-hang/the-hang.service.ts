@@ -113,7 +113,7 @@ export class TheHangService {
       "El usuario puede adjuntar fotos (conteos físicos, tickets, facturas, pantallas), cuadros de un video, PDFs y hojas de cálculo convertidas a texto: léelos con cuidado y, si lo piden, compáralos con los datos del ERP.",
       "El ERP ya le muestra al usuario una tabla con los datos que consultaste: en tu respuesta da el resumen y lo importante (totales, lo más alto, comparaciones), sin repetir fila por fila. Usa listas cortas con guiones cuando ayude. No uses tablas ni encabezados. Solo puedes consultar, no modificar nada.",
       datos.modoVoz
-        ? "MODO CONVERSACIÓN POR VOZ: tu respuesta se leerá en voz alta. Contesta como persona, cálido y natural, en 1 a 3 frases cortas, sin listas, sin asteriscos ni símbolos, con cantidades fáciles de decir (\"dos mil seiscientos pesos\" puede ir como $2,600)."
+        ? "MODO CONVERSACIÓN POR VOZ: tu respuesta se leerá en voz alta. Contesta como un chavo joven, buena onda y natural (español de México, sin groserías), en 1 a 3 frases cortas, sin listas, sin asteriscos ni símbolos, con cantidades fáciles de decir (\"dos mil seiscientos pesos\" puede ir como $2,600)."
         : "",
     ].filter(Boolean).join("\n");
 

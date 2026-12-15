@@ -22,6 +22,7 @@ interface Configuracion {
   ultimaPruebaOk: boolean | null;
   ultimoError: string | null;
   servidor: { configurado: boolean; detalle: string; remitente: string | null };
+  gmail?: { disponible: boolean; conectado: boolean; cuenta: string | null };
 }
 
 const PRESETS: Record<Proveedor, { host: string; puerto: number; seguridad: Seguridad }> = {
@@ -55,6 +56,55 @@ export default function CorreoPage() {
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
 
   const esAdmin = contexto?.rol === "ADMIN_CORPORATIVO";
+  const [gmailOcupado, setGmailOcupado] = useState<"" | "conectar" | "desconectar" | "prueba">("");
+
+  // Regreso de Google tras "Conectar con Google": ?gmail=ok|error&mensaje=…
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const g = q.get("gmail");
+    if (g) {
+      setMensaje({ ok: g === "ok", texto: q.get("mensaje") ?? (g === "ok" ? "Gmail conectado." : "No se pudo conectar Gmail.") });
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
+  async function conectarGmail() {
+    setGmailOcupado("conectar");
+    setMensaje(null);
+    try {
+      const r = await apiFetch<{ url: string }>("/correo/gmail/conectar");
+      window.location.href = r.url;
+    } catch (e: any) {
+      setMensaje({ ok: false, texto: e?.message ?? "No se pudo iniciar la conexión con Google." });
+      setGmailOcupado("");
+    }
+  }
+  async function desconectarGmail() {
+    setGmailOcupado("desconectar");
+    try {
+      await apiFetch("/correo/gmail", { method: "DELETE" });
+      await cargar();
+      setMensaje({ ok: true, texto: "Gmail desconectado." });
+    } catch (e: any) {
+      setMensaje({ ok: false, texto: e?.message ?? "No se pudo desconectar." });
+    } finally {
+      setGmailOcupado("");
+    }
+  }
+  async function probarGmail() {
+    if (!destinatarioPrueba.trim()) { setMensaje({ ok: false, texto: "Escribe a quién mandar la prueba (abajo, «Enviar prueba a»)." }); return; }
+    setGmailOcupado("prueba");
+    setMensaje(null);
+    try {
+      const r = await apiFetch<{ enviadoA: string[] }>("/correo/prueba", { method: "POST", body: JSON.stringify({ destinatario: destinatarioPrueba.trim() }) });
+      setMensaje({ ok: true, texto: `✅ Prueba enviada a ${r.enviadoA.join(", ")}.` });
+      await cargar();
+    } catch (e: any) {
+      setMensaje({ ok: false, texto: e?.message ?? "No se pudo enviar la prueba." });
+    } finally {
+      setGmailOcupado("");
+    }
+  }
 
   async function cargar() {
     const c = await apiFetch<Configuracion>("/correo/configuracion");
@@ -130,7 +180,16 @@ export default function CorreoPage() {
 
       {config && (
         <div className="card" style={{ borderLeft: `4px solid ${config.existe && config.activo ? "var(--h421-green)" : config.servidor.configurado ? "var(--h421-blue)" : "var(--h421-amber)"}`, marginBottom: 16, fontSize: 14 }}>
-          {config.existe && config.activo ? (
+          {config.gmail?.conectado && config.activo ? (
+            <>
+              <strong>Configurado:</strong> se envía desde <strong>{config.gmail.cuenta}</strong> (Gmail por API).
+              {config.ultimaPruebaEn && (
+                <div style={{ marginTop: 4, color: config.ultimaPruebaOk ? "var(--h421-green)" : "var(--h421-red-texto)" }}>
+                  Última prueba {new Date(config.ultimaPruebaEn).toLocaleString("es-MX")}: {config.ultimaPruebaOk ? "✓ correcta" : `✕ falló — ${config.ultimoError ?? ""}`}
+                </div>
+              )}
+            </>
+          ) : config.existe && config.activo ? (
             <>
               <strong>Configurado:</strong> se envía desde <strong>{config.remitenteCorreo || config.usuario}</strong> ({config.host}:{config.puerto}).
               {config.ultimaPruebaEn && (
@@ -149,7 +208,53 @@ export default function CorreoPage() {
         </div>
       )}
 
+      {config?.gmail && (
+        <div className="card" style={{ maxWidth: 640, marginBottom: 16, borderTop: "4px solid #ea4335" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>Gmail por API <span style={{ fontSize: 11, fontWeight: 800, color: "#fff", background: "var(--h421-green)", padding: "2px 8px", borderRadius: 999, marginLeft: 6 }}>Recomendado</span></div>
+              <div style={{ fontSize: 13, color: "var(--h421-gray-400)", marginTop: 4 }}>
+                Gratis y por HTTPS: funciona aunque el servidor tenga bloqueado el SMTP. Se autoriza una vez con la cuenta de Google que envía.
+              </div>
+            </div>
+            {config.gmail.conectado ? (
+              <span style={{ fontWeight: 700, color: "var(--h421-green)", fontSize: 14 }}>✓ Conectado: {config.gmail.cuenta}</span>
+            ) : null}
+          </div>
+          {!config.gmail.disponible ? (
+            <p style={{ fontSize: 13, margin: "10px 0 0", color: "var(--h421-amber-texto)" }}>
+              Falta activarlo en el servidor (GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET). Avísale a SoftGala.
+            </p>
+          ) : (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+              <button onClick={conectarGmail} disabled={!!gmailOcupado}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#fff", color: "#1f2937", border: "1px solid #dadce0", padding: "10px 16px", fontSize: 14, fontWeight: 700, borderRadius: 10 }}>
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+                {gmailOcupado === "conectar" ? "Abriendo Google…" : config.gmail.conectado ? "Volver a conectar" : "Conectar con Google"}
+              </button>
+              {config.gmail.conectado && (
+                <>
+                  <button onClick={probarGmail} disabled={!!gmailOcupado} style={{ background: "var(--h421-navy)", color: "#fff", padding: "10px 16px", fontSize: 14 }}>
+                    {gmailOcupado === "prueba" ? "Enviando…" : "✉ Enviar prueba"}
+                  </button>
+                  <button onClick={desconectarGmail} disabled={!!gmailOcupado} style={{ background: "var(--h421-red-bg)", color: "var(--h421-red-texto)", padding: "10px 16px", fontSize: 14 }}>
+                    {gmailOcupado === "desconectar" ? "…" : "Desconectar"}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {mensaje && config.gmail.disponible && (
+            <p style={{ marginTop: 12, marginBottom: 0, fontWeight: 700, color: mensaje.ok ? "var(--h421-green)" : "var(--h421-red-texto)", fontSize: 14 }}>{mensaje.texto}</p>
+          )}
+        </div>
+      )}
+
       <div className="card" style={{ maxWidth: 640 }}>
+        <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 4 }}>Correo por SMTP</div>
+        <p style={{ fontSize: 12, color: "var(--h421-gray-400)", margin: 0 }}>
+          {config?.gmail?.conectado ? "Con Gmail por API conectado, el SMTP queda de respaldo." : "Railway en plan Hobby bloquea el SMTP: si la prueba no conecta, usa Gmail por API (arriba)."}
+        </p>
         <label style={estiloEtiqueta}>Proveedor</label>
         <select value={form.proveedor} onChange={(e) => cambiarProveedor(e.target.value as Proveedor)} style={estiloInput}>
           <option value="gmail">Gmail</option>
