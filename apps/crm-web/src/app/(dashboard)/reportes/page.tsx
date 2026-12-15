@@ -11,6 +11,7 @@ import { BarChart } from "@/components/BarChart";
 import { ReporteCreditoEmpleados } from "@/components/ReporteCreditoEmpleados";
 import { BotonesExportar } from "@/components/BotonesExportar";
 import { ReporteDidi } from "@/components/ReporteDidi";
+import { ReporteOrigenClientes } from "@/components/ReporteOrigenClientes";
 import { ReporteProductosVendidos } from "@/components/ReporteProductosVendidos";
 import { ReporteDelPeriodo } from "@/components/ReporteDelPeriodo";
 import { TarjetaDidi } from "@/components/TarjetaDidi";
@@ -55,10 +56,10 @@ export default function ReportesPage() {
   const [cargando, setCargando] = useState(false);
   /** "ventas" = el reporte de siempre; "credito" = consumo del crédito de cada empleada;
    *  "didi" = ventas de DiDi y ganancia real. `?vista=didi` abre directo esa pestaña. */
-  const [vista, setVista] = useState<"ventas" | "productos" | "periodo" | "credito" | "didi">(() => {
+  const [vista, setVista] = useState<"ventas" | "productos" | "periodo" | "credito" | "didi" | "origen">(() => {
     if (typeof window === "undefined") return "ventas";
     const v = new URLSearchParams(window.location.search).get("vista");
-    return v === "didi" || v === "credito" || v === "productos" || v === "periodo" ? v : "ventas";
+    return v === "didi" || v === "credito" || v === "productos" || v === "periodo" || v === "origen" ? v : "ventas";
   });
 
   /** "Productos vendidos" abre con el día de hoy (se puede cambiar arriba con Desde/Hasta). */
@@ -148,8 +149,8 @@ export default function ReportesPage() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-        {([["ventas", "Ventas"], ["periodo", "🏆 Quién vende más"], ["productos", "📦 Productos vendidos"], ["didi", "🛵 DiDi"], ["credito", "👛 Crédito de empleados"]] as const).map(([id, etiqueta]) => (
+      <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+        {([["ventas", "Ventas"], ["periodo", "🏆 Quién vende más"], ["productos", "📦 Productos vendidos"], ["didi", "🛵 DiDi"], ["credito", "👛 Crédito de empleados"], ["origen", "📍 Origen de clientes"]] as const).map(([id, etiqueta]) => (
           <button key={id} onClick={() => cambiarVista(id)}
             style={{ padding: "8px 14px", fontSize: 13, fontWeight: 700, borderRadius: 999,
               background: vista === id ? "var(--h421-navy)" : "transparent", color: vista === id ? "#fff" : "var(--h421-navy-texto)",
@@ -171,6 +172,8 @@ export default function ReportesPage() {
         <ReporteCreditoEmpleados sucursalId={sucursalId} sucursalNombre={seleccion?.nombre ?? undefined} desde={desde} hasta={hasta} />
       ) : vista === "productos" ? (
         <ReporteProductosVendidos sucursalId={sucursalId} sucursalNombre={seleccion?.nombre ?? undefined} desde={desde} hasta={hasta} />
+      ) : vista === "origen" ? (
+        <ReporteOrigenClientes sucursalId={sucursalId} sucursalNombre={seleccion?.nombre ?? undefined} desde={desde} hasta={hasta} />
       ) : vista === "didi" ? (
         <ReporteDidi sucursalId={sucursalId} sucursalNombre={seleccion?.nombre ?? undefined} desde={desde} hasta={hasta} />
       ) : (<>

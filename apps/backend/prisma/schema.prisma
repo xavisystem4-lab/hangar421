@@ -297,6 +297,7 @@ model Sucursal {
   insumosSeccion         InsumoSeccion[]
   comprasInsumo          CompraInsumo[]
   monederos              MonederoEmpleado[]
+  origenesCliente        OrigenCliente[]
 
   @@index([empresaId])
   @@map("sucursales")
@@ -699,29 +700,33 @@ model MovimientoCaja {
 // ---------------------------------------------------------------------------
 
 model Pedido {
-  id             String       @id @default(uuid()) // generado en cliente (UUID v7)
-  empresaId      String
-  sucursalId     String
-  mesaId         String?
-  clienteId      String?
-  folio          String
-  tipo           TipoPedido
-  numComensales  Int?         @default(1)
-  meseroId       String?
-  cajeroId       String?
+  id                  String       @id @default(uuid()) // generado en cliente (UUID v7)
+  empresaId           String
+  sucursalId          String
+  mesaId              String?
+  clienteId           String?
+  folio               String
+  tipo                TipoPedido
+  numComensales       Int?         @default(1)
+  meseroId            String?
+  cajeroId            String?
   /// Turno de caja al que pertenece la venta. Lo manda la terminal, que ya lo sabe.
   /// Sin esto, el corte tenía que adivinar qué ventas eran suyas comparando cajeroId con
   /// el dueño del turno: fallaba con dos cajeros en el mismo turno, y se descuadraba
   /// entero si el turno se reasignaba. Opcional porque las ventas anteriores no lo tienen.
-  turnoId        String?
-  dispositivoId  String?
-  canalOrigen    CanalOrigen
-  estado         EstadoPedido @default(ABIERTO)
-  notasGenerales String?
-  subtotal       Decimal      @default(0) @db.Decimal(10, 2)
-  impuesto       Decimal      @default(0) @db.Decimal(10, 2)
-  descuentoTotal Decimal      @default(0) @db.Decimal(10, 2)
-  total          Decimal      @default(0) @db.Decimal(10, 2)
+  turnoId             String?
+  dispositivoId       String?
+  canalOrigen         CanalOrigen
+  /// De dónde viene el cliente (gimnasio, hotel…), solo en las sucursales que lo preguntan
+  /// (ver OrigenCliente). `origenClienteNombre` congela el nombre con que se vendió.
+  origenClienteId     String?
+  origenClienteNombre String?
+  estado              EstadoPedido @default(ABIERTO)
+  notasGenerales      String?
+  subtotal            Decimal      @default(0) @db.Decimal(10, 2)
+  impuesto            Decimal      @default(0) @db.Decimal(10, 2)
+  descuentoTotal      Decimal      @default(0) @db.Decimal(10, 2)
+  total               Decimal      @default(0) @db.Decimal(10, 2)
 
   syncStatus     SyncStatus @default(SYNCED)
   idempotencyKey String?    @unique
@@ -729,13 +734,14 @@ model Pedido {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
-  sucursal    Sucursal     @relation(fields: [sucursalId], references: [id])
-  mesa        Mesa?        @relation(fields: [mesaId], references: [id])
-  cliente     Cliente?     @relation(fields: [clienteId], references: [id])
-  mesero      Usuario?     @relation("PedidoMesero", fields: [meseroId], references: [id])
-  cajero      Usuario?     @relation("PedidoCajero", fields: [cajeroId], references: [id])
-  turno       Turno?       @relation(fields: [turnoId], references: [id])
-  dispositivo Dispositivo? @relation(fields: [dispositivoId], references: [id])
+  sucursal      Sucursal       @relation(fields: [sucursalId], references: [id])
+  mesa          Mesa?          @relation(fields: [mesaId], references: [id])
+  cliente       Cliente?       @relation(fields: [clienteId], references: [id])
+  mesero        Usuario?       @relation("PedidoMesero", fields: [meseroId], references: [id])
+  cajero        Usuario?       @relation("PedidoCajero", fields: [cajeroId], references: [id])
+  turno         Turno?         @relation(fields: [turnoId], references: [id])
+  dispositivo   Dispositivo?   @relation(fields: [dispositivoId], references: [id])
+  origenCliente OrigenCliente? @relation(fields: [origenClienteId], references: [id])
 
   items                PedidoItem[]
   pagos                Pago[]
@@ -1756,4 +1762,24 @@ model ConfigComisionPlataforma {
 
   @@id([empresaId, plataforma])
   @@map("config_comision_plataforma")
+}
+
+/// Lugares de donde llega el cliente a una sucursal (Benito Juárez: Gimnasio, Hotel, Otro…).
+/// Una sucursal con al menos uno activo pregunta "¿De dónde viene?" en la tablet y no deja cobrar
+/// sin elegir; sin ninguno, no pregunta nada. Se dan de baja (activo = false), nunca se borran:
+/// las ventas viejas los referencian.
+model OrigenCliente {
+  id         String   @id @default(uuid())
+  sucursalId String
+  nombre     String
+  orden      Int      @default(0)
+  activo     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  sucursal Sucursal @relation(fields: [sucursalId], references: [id])
+  pedidos  Pedido[]
+
+  @@index([sucursalId])
+  @@map("origenes_cliente")
 }

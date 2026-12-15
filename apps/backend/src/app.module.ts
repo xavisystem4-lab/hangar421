@@ -19,6 +19,7 @@ import { CocinaModule } from "./cocina/cocina.module";
 import { CajaModule } from "./caja/caja.module";
 import { InventarioModule } from "./inventario/inventario.module";
 import { ProveedoresModule } from "./proveedores/proveedores.module";
+import { OrigenesClienteModule } from "./origenes-cliente/origenes-cliente.module";
 import { TraspasosModule } from "./traspasos/traspasos.module";
 import { ClientesModule } from "./clientes/clientes.module";
 import { ReportesModule } from "./reportes/reportes.module";
@@ -58,6 +59,7 @@ import { CambiosErpInterceptor } from "./common/interceptors/cambios-erp.interce
     CajaModule,
     InventarioModule,
     ProveedoresModule,
+    OrigenesClienteModule,
     TraspasosModule,
     ClientesModule,
     ReportesModule,
