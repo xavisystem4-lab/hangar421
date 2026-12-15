@@ -1,39 +1,95 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { RolUsuario } from "@hangar421/shared";
 import { useAuthCrm } from "@/lib/authClient";
 import { useSucursalActiva } from "@/store/sucursalActiva";
 import { usarSolicitudesPendientes } from "@/lib/solicitudes";
+import { IconoMenu, type NombreIcono } from "@/components/IconoMenu";
 
-// `roles` refleja los mismos roles que exige el backend en cada @Roles() del controlador
-// correspondiente (sucursales/inventario/usuarios/catalogo .controller.ts) — así el menú no
-// muestra accesos que de todos modos el backend va a rechazar con 403.
-const ITEMS: { href: string; label: string; icon: string; roles?: RolUsuario[] }[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "📊" },
-  // Ventas no lleva `roles`: consultar los tickets de la sucursal propia es lo mínimo que hace
-  // cualquier rol con acceso al ERP, y el backend ya acota por empresa y sucursal del token.
-  { href: "/ventas", label: "Ventas", icon: "🧾" },
-  { href: "/turnos", label: "Turnos y cortes", icon: "🔐", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"] as RolUsuario[] },
-  { href: "/reportes", label: "Reportes", icon: "📈", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"] as RolUsuario[] },
-  { href: "/sucursales", label: "Sucursales", icon: "🏬", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[] },
-  { href: "/mesas", label: "Mesas", icon: "🪑", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[] },
-  { href: "/solicitudes", label: "Solicitudes", icon: "📝", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"] as RolUsuario[] },
-  { href: "/catalogo", label: "Catálogo", icon: "☕", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[] },
-  { href: "/recetario", label: "Recetario", icon: "📖", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[] },
-  { href: "/inventario", label: "Inventario", icon: "📦", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"] as RolUsuario[] },
-  { href: "/compras", label: "Compras y costos", icon: "🛒", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"] as RolUsuario[] },
-  { href: "/usuarios", label: "Usuarios", icon: "👥", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[] },
-  { href: "/plataformas", label: "Plataformas", icon: "🛵", roles: ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[] },
-  { href: "/correo", label: "Correo", icon: "✉️", roles: ["ADMIN_CORPORATIVO"] as RolUsuario[] },
+const ADMINS = ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[];
+const ADMINS_Y_SUPERVISOR = ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"] as RolUsuario[];
+
+interface ItemMenu {
+  href: string;
+  label: string;
+  icono: NombreIcono;
+  /** Mismos roles que exige el backend en cada @Roles() del controlador: así el menú no muestra
+   *  accesos que de todos modos el backend rechazaría con 403. Sin `roles` = todos. */
+  roles?: RolUsuario[];
+}
+
+interface GrupoMenu {
+  id: string;
+  titulo: string;
+  icono: NombreIcono;
+  items: ItemMenu[];
+}
+
+/** Dashboard va suelto arriba; el resto, agrupado por tema en secciones que se abren y cierran. */
+const INICIO: ItemMenu = { href: "/dashboard", label: "Dashboard", icono: "dashboard" };
+
+const GRUPOS: GrupoMenu[] = [
+  {
+    id: "ventas", titulo: "Ventas y caja", icono: "grupoVentas",
+    items: [
+      // Ventas no lleva `roles`: consultar los tickets de la sucursal propia es lo mínimo que hace
+      // cualquier rol con acceso al ERP, y el backend ya acota por empresa y sucursal del token.
+      { href: "/ventas", label: "Ventas", icono: "ventas" },
+      { href: "/turnos", label: "Turnos y cortes", icono: "turnos", roles: ADMINS_Y_SUPERVISOR },
+      { href: "/reportes", label: "Reportes", icono: "reportes", roles: ADMINS_Y_SUPERVISOR },
+      { href: "/plataformas", label: "Plataformas", icono: "plataformas", roles: ADMINS },
+    ],
+  },
+  {
+    id: "sucursal", titulo: "Sucursales", icono: "grupoOperacion",
+    items: [
+      { href: "/sucursales", label: "Sucursales", icono: "sucursales", roles: ADMINS },
+      { href: "/mesas", label: "Mesas", icono: "mesas", roles: ADMINS },
+      { href: "/solicitudes", label: "Solicitudes", icono: "solicitudes", roles: ADMINS_Y_SUPERVISOR },
+    ],
+  },
+  {
+    id: "productos", titulo: "Productos", icono: "grupoProductos",
+    items: [
+      { href: "/catalogo", label: "Catálogo", icono: "catalogo", roles: ADMINS },
+      { href: "/recetario", label: "Recetario", icono: "recetario", roles: ADMINS },
+    ],
+  },
+  {
+    id: "almacen", titulo: "Inventario", icono: "grupoAlmacen",
+    items: [
+      { href: "/inventario", label: "Inventario", icono: "inventario", roles: ADMINS_Y_SUPERVISOR },
+      { href: "/compras", label: "Compras y costos", icono: "compras", roles: ADMINS_Y_SUPERVISOR },
+    ],
+  },
+  {
+    id: "admin", titulo: "Administración", icono: "grupoAdmin",
+    items: [
+      { href: "/usuarios", label: "Usuarios", icono: "usuarios", roles: ADMINS },
+      { href: "/correo", label: "Correo", icono: "correo", roles: ["ADMIN_CORPORATIVO"] as RolUsuario[] },
+    ],
+  },
 ];
 
+const CLAVE_GRUPOS = "h421-menu-grupos";
+const NOMBRE_ROL: Record<string, string> = {
+  ADMIN_CORPORATIVO: "Administrador corporativo",
+  ADMIN_SUCURSAL: "Administrador de sucursal",
+  SUPERVISOR: "Supervisor",
+  CAJERO: "Cajero",
+  MESERO: "Mesero",
+  COCINA: "Cocina",
+};
+
+const activa = (pathname: string | null, href: string) => !!pathname && (pathname === href || pathname.startsWith(`${href}/`));
+
 /** `abierto`/`onCerrar`: solo importan en celular/tablet (≤860px, ver globals.css) donde el menú
- *  se guarda fuera de pantalla y se abre con el botón ☰ de (dashboard)/layout.tsx; en escritorio
- *  el CSS lo ignora por completo y el menú se ve fijo como siempre. Se cierra solo al elegir una
- *  opción (`onCerrar` en cada Link) para no tapar la pantalla después de navegar. */
-export function Sidebar({ abierto, onCerrar, colapsado = false, onAlternarColapso }: {
+ *  es un cajón que se abre con ☰; en escritorio el CSS lo ignora y el menú se ve fijo. Se cierra
+ *  solo al elegir una opción para no tapar la pantalla después de navegar. */
+export function Sidebar({ abierto, onCerrar, colapsado: colapsadoEscritorio = false, onAlternarColapso }: {
   abierto: boolean;
   onCerrar: () => void;
   /** Escritorio: menú angosto (solo íconos) para dejarle la pantalla al contenido. */
@@ -42,20 +98,74 @@ export function Sidebar({ abierto, onCerrar, colapsado = false, onAlternarColaps
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  // En celular el menú es un cajón completo: nunca se retrae a solo íconos aunque en la
+  // computadora se haya dejado retraído (la preferencia se guarda en el mismo navegador).
+  const [esCelular, setEsCelular] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 860px)");
+    const actualizar = () => setEsCelular(mq.matches);
+    actualizar();
+    mq.addEventListener("change", actualizar);
+    return () => mq.removeEventListener("change", actualizar);
+  }, []);
+  const colapsado = colapsadoEscritorio && !esCelular;
   const { contexto, logout } = useAuthCrm();
   const rol = contexto?.rol as RolUsuario | undefined;
-  const items = ITEMS.filter((item) => !item.roles || (rol && item.roles.includes(rol)));
   const { seleccion } = useSucursalActiva();
+
+  const permitido = (item: ItemMenu) => !item.roles || (!!rol && item.roles.includes(rol));
+  const grupos = useMemo(
+    () => GRUPOS.map((g) => ({ ...g, items: g.items.filter(permitido) })).filter((g) => g.items.length > 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rol],
+  );
+  const veSolicitudes = grupos.some((g) => g.items.some((i) => i.href === "/solicitudes"));
   // Contador de solicitudes de producto pendientes: solo para quien ve esa pantalla.
-  const pendientes = usarSolicitudesPendientes(items.some((i) => i.href === "/solicitudes"), seleccion?.sucursalId);
+  const pendientes = usarSolicitudesPendientes(veSolicitudes, seleccion?.sucursalId);
+
+  // Secciones abiertas: se recuerda lo que el usuario abrió o cerró; la de la página actual
+  // siempre se abre sola al entrar a ella.
+  const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try { setAbiertos(JSON.parse(localStorage.getItem(CLAVE_GRUPOS) ?? "{}")); } catch { /* sin almacenamiento */ }
+  }, []);
+  const grupoActual = grupos.find((g) => g.items.some((i) => activa(pathname, i.href)))?.id;
+  useEffect(() => {
+    if (grupoActual) setAbiertos((a) => (a[grupoActual] ? a : { ...a, [grupoActual]: true }));
+  }, [grupoActual]);
+  function alternarGrupo(id: string) {
+    setAbiertos((a) => {
+      const nuevo = { ...a, [id]: !a[id] };
+      try { localStorage.setItem(CLAVE_GRUPOS, JSON.stringify(nuevo)); } catch { /* sin almacenamiento */ }
+      return nuevo;
+    });
+  }
+
+  const salir = () => { logout(); router.replace("/login"); };
+  const nombre = contexto?.usuario.nombre ?? "";
+  const iniciales = nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
+
+  const enlace = (item: ItemMenu, anidado: boolean) => {
+    const esActiva = activa(pathname, item.href);
+    return (
+      <Link key={item.href} href={item.href} onClick={onCerrar} title={colapsado ? item.label : undefined}
+        className="h421-sb-item" data-activo={esActiva} data-anidado={anidado} aria-current={esActiva ? "page" : undefined}>
+        <IconoMenu nombre={item.icono} tamano={18} />
+        <span className="h421-sb-texto" style={{ flex: 1 }}>{item.label}</span>
+        {item.href === "/solicitudes" && pendientes > 0 && (
+          <span className="h421-sb-badge" aria-label={`${pendientes} solicitudes pendientes`}>{pendientes}</span>
+        )}
+      </Link>
+    );
+  };
 
   return (
-    <aside className="h421-sidebar" data-abierto={abierto} data-colapsado={colapsado} style={{ background: "var(--h421-navy)", color: "#fff", display: "flex", flexDirection: "column", padding: "20px 12px" }}>
-      <div style={{ padding: "0 8px 20px", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+    <aside className="h421-sidebar" data-abierto={abierto} data-colapsado={colapsado}>
+      <div className="h421-sb-cabecera">
         <div className="h421-sb-texto">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-light.png" alt="HANGAR 421" style={{ height: 24, width: "auto" }} />
-          <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>ERP</div>
+          <img src="/logo-light.png" alt="HANGAR 421" style={{ height: 24, width: "auto", display: "block" }} />
+          <div className="h421-sb-subtitulo">ERP corporativo</div>
         </div>
         {onAlternarColapso && (
           <button className="h421-sb-colapsar" onClick={onAlternarColapso}
@@ -65,43 +175,57 @@ export function Sidebar({ abierto, onCerrar, colapsado = false, onAlternarColaps
         )}
       </div>
 
-      <nav style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
-        {items.map((item) => (
-          <Link key={item.href} href={item.href} onClick={onCerrar} title={colapsado ? item.label : undefined} className="h421-sb-item"
-            style={{
-              display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 10,
-              background: pathname === item.href ? "rgba(255,255,255,0.12)" : "transparent",
-            }}>
-            <span>{item.icon}</span>
-            <span className="h421-sb-texto" style={{ flex: 1 }}>{item.label}</span>
-            {item.href === "/solicitudes" && pendientes > 0 && (
-              <span
-                aria-label={`${pendientes} solicitudes pendientes`}
-                style={{ background: "var(--h421-amber)", color: "var(--h421-navy)", borderRadius: 999, padding: "1px 8px", fontSize: 12, fontWeight: 800 }}
-              >
-                {pendientes}
-              </span>
-            )}
-          </Link>
-        ))}
+      <nav className="h421-sb-nav" aria-label="Menú principal">
+        {enlace(INICIO, false)}
+
+        {grupos.map((g) => {
+          const estaAbierto = colapsado || !!abiertos[g.id];
+          const conPendientes = g.items.some((i) => i.href === "/solicitudes") && pendientes > 0;
+          return (
+            <div key={g.id} className="h421-sb-grupo" data-abierto={estaAbierto}>
+              {colapsado ? (
+                <div className="h421-sb-separador" aria-hidden="true" />
+              ) : (
+                <button className="h421-sb-titulo" onClick={() => alternarGrupo(g.id)} aria-expanded={estaAbierto} aria-controls={`menu-${g.id}`}
+                  data-actual={g.id === grupoActual}>
+                  <IconoMenu nombre={g.icono} tamano={16} />
+                  <span style={{ flex: 1, textAlign: "left" }}>{g.titulo}</span>
+                  {!estaAbierto && conPendientes && <span className="h421-sb-punto" aria-label="Hay solicitudes pendientes" />}
+                  <span className="h421-sb-chevron"><IconoMenu nombre="chevron" tamano={16} /></span>
+                </button>
+              )}
+              <div id={`menu-${g.id}`} className="h421-sb-items" role="group" aria-label={g.titulo}>
+                <div className="h421-sb-items-interior">{g.items.map((i) => enlace(i, !colapsado))}</div>
+              </div>
+            </div>
+          );
+        })}
       </nav>
 
-      {/* El botón de modo día/noche ahora está en la cabecera, junto a la sucursal (BotonTema). */}
-
-      <div className="h421-sb-texto" style={{ fontSize: 13, opacity: 0.8, padding: "0 8px" }}>
-        <div>{contexto?.usuario.nombre}</div>
-        <button onClick={() => { logout(); router.replace("/login"); }} style={{ marginTop: 8, background: "transparent", color: "#fff", padding: 0, textDecoration: "underline" }}>
-          Cerrar sesión
-        </button>
-      </div>
-
-      {colapsado && (
-        <button className="h421-sb-solo-colapsado" onClick={() => { logout(); router.replace("/login"); }} title="Cerrar sesión" aria-label="Cerrar sesión"
-          style={{ background: "transparent", color: "#fff", padding: 0, fontSize: 18 }}>⎋</button>
-      )}
-      <div className="h421-sb-texto" style={{ padding: "16px 8px 0", marginTop: 12, borderTop: "1px solid rgba(255,255,255,0.12)", fontSize: 11, opacity: 0.55 }}>
-        <div>v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0"}</div>
-        <div>Desarrollado por Soft Gala</div>
+      <div className="h421-sb-pie">
+        <div className="h421-sb-usuario">
+          <div className="h421-sb-avatar" title={colapsado ? nombre : undefined}>{iniciales}</div>
+          <div className="h421-sb-texto" style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombre}</div>
+            <div style={{ fontSize: 11, opacity: 0.6 }}>{rol ? NOMBRE_ROL[rol] ?? rol : ""}</div>
+          </div>
+          <button className="h421-sb-icono-boton h421-sb-texto" onClick={salir} title="Cerrar sesión" aria-label="Cerrar sesión">
+            <IconoMenu nombre="salir" tamano={18} />
+          </button>
+        </div>
+        {colapsado && (
+          <button className="h421-sb-icono-boton h421-sb-solo-colapsado" onClick={salir} title="Cerrar sesión" aria-label="Cerrar sesión">
+            <IconoMenu nombre="salir" tamano={18} />
+          </button>
+        )}
+        <div className="h421-sb-version h421-sb-texto">
+          <span>v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0"}</span>
+          {/* El ERP es web: "Actualizar versión" recarga sin caché para tomar la última publicada. */}
+          <button onClick={() => window.location.reload()} title="Cargar la versión más reciente del ERP">
+            <IconoMenu nombre="actualizar" tamano={12} /> Actualizar versión
+          </button>
+        </div>
+        <div className="h421-sb-texto h421-sb-firma">Desarrollado por SoftGala</div>
       </div>
     </aside>
   );
