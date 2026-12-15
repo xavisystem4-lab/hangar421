@@ -4,6 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthCrm } from "@/lib/authClient";
 
+/**
+ * Login del ERP. En computadora: foto del restaurante a la izquierda y el acceso a la derecha.
+ * En celular: solo el acceso, vertical, sobre el fondo de marca (estilos en globals.css,
+ * .h421-login*). Los colores son fijos a propósito: un login de marca no sigue el modo oscuro
+ * del usuario, igual que pos-desktop/Login.tsx.
+ */
 export default function LoginPage() {
   const router = useRouter();
   const { login, error } = useAuthCrm();
@@ -26,57 +32,73 @@ export default function LoginPage() {
   }
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--h421-navy)", padding: 16 }}>
-      {/* Tarjeta de marca con colores fijos (no var(--h421-white)/--h421-black, que cambian con
-          el modo oscuro) — antes en modo oscuro la tarjeta se oscurecía pero el logo (siempre
-          texto azul marino oscuro, pensado para fondo claro) se volvía casi invisible sobre ella.
-          Un login de marca no debe seguir la preferencia de tema del usuario, igual que
-          pos-desktop/Login.tsx. */}
-      {/* width: 100% con tope de 380: en un celular la tarjeta de 380 fijos se salía de la
-          pantalla y el botón quedaba fuera de alcance. */}
-      <form onSubmit={entrar} style={{ width: "100%", maxWidth: 380, textAlign: "center", background: "#ffffff", borderRadius: 14, padding: 28, boxShadow: "0 10px 40px rgba(0,0,0,0.35)", boxSizing: "border-box" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="HANGAR 421" style={{ height: 64, width: "auto", margin: "0 auto" }} />
-        <p style={{ color: "#6b7280", marginTop: 10 }}>ERP corporativo</p>
+    <div className="h421-login">
+      <section className="h421-login-foto" aria-hidden="true">
+        <div className="h421-login-foto-texto">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-light.png" alt="" style={{ height: 34, width: "auto" }} />
+          <p>Ventas, inventario y cortes de todas tus sucursales, en un solo lugar.</p>
+        </div>
+      </section>
 
-        {/* Sin autocorrección ni mayúscula automática: el teclado del celular convertía "galaviz"
-            en "Galaviz" y el acceso fallaba. inputMode=email evita además el teclado con
-            autocompletado agresivo; fontSize 16 impide que iOS haga zoom al enfocar. */}
-        <input
-          placeholder="Correo o usuario"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          autoComplete="username"
-          inputMode="email"
-          style={{ width: "100%", padding: 12, marginTop: 16, borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff", color: "#111318", fontSize: 16, boxSizing: "border-box" }}
-        />
-        <div style={{ position: "relative", marginTop: 10 }}>
+      <section className="h421-login-panel">
+        <form onSubmit={entrar} className="h421-login-form">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="HANGAR 421" className="h421-login-logo" />
+          <h1>Bienvenido</h1>
+          <p className="h421-login-sub">Entra al ERP corporativo</p>
+
+          <label htmlFor="usuario">Correo o usuario</label>
+          {/* Sin autocorrección ni mayúscula automática: el teclado del celular convertía "galaviz"
+              en "Galaviz" y el acceso fallaba. fontSize 16 (en CSS) impide que iOS haga zoom. */}
           <input
-            placeholder="Contraseña"
-            type={verPassword ? "text" : "password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            id="usuario"
+            placeholder="tu@correo.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            autoComplete="current-password"
-            style={{ width: "100%", padding: 12, paddingRight: 44, borderRadius: 10, border: "1px solid #e5e7eb", background: "#fff", color: "#111318", fontSize: 16, boxSizing: "border-box" }}
+            autoComplete="username"
+            inputMode="email"
+            required
           />
-          <button type="button" onClick={() => setVerPassword((v) => !v)} aria-label={verPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-            style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", color: "#6b7280", padding: "6px 8px", fontSize: 16 }}>
-            {verPassword ? "🙈" : "👁"}
+
+          <label htmlFor="contrasena">Contraseña</label>
+          <div className="h421-login-pass">
+            <input
+              id="contrasena"
+              placeholder="••••••••"
+              type={verPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete="current-password"
+              required
+            />
+            <button type="button" onClick={() => setVerPassword((v) => !v)} aria-label={verPassword ? "Ocultar contraseña" : "Mostrar contraseña"}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                <circle cx="12" cy="12" r="3" />
+                {verPassword && <path d="M3 3l18 18" />}
+              </svg>
+            </button>
+          </div>
+
+          {error && <p className="h421-login-error" role="alert">{error}</p>}
+
+          <button type="submit" disabled={cargando} className="h421-login-entrar">
+            {cargando ? "Ingresando…" : "Entrar"}
           </button>
-        </div>
 
-        {error && <p style={{ color: "#dc2626", fontSize: 13 }}>{error}</p>}
-
-        <button disabled={cargando} style={{ width: "100%", marginTop: 16, padding: 14, background: "var(--h421-green)", color: "#fff", fontSize: 16 }}>
-          {cargando ? "Ingresando…" : "Entrar"}
-        </button>
-      </form>
+          <div className="h421-login-pie">
+            <span>v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0"} · Desarrollado por SoftGala</span>
+            <button type="button" onClick={() => window.location.reload()}>Actualizar versión</button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }
