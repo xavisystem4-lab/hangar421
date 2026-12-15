@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { TipoMovimientoInventario, WS_EVENTS, agruparRecetas, calcularPorcionesDisponibles, creaCicloDePreparacion, existenciaTrasMovimiento, expandirPreparaciones, factorConversionUnidad } from "@hangar421/shared";
 import { PrismaService } from "../prisma/prisma.service";
+import { hoyEnZona, limiteDelDia } from "../pedidos/ventas-consulta";
+import { agruparConsumo } from "./consumo-insumos";
 import { RealtimeGateway } from "../realtime/realtime.gateway";
 import { CorreoService } from "../correo/correo.service";
 
@@ -550,6 +552,70 @@ export class InventarioService {
       update: { minimo, maximo },
       create: { sucursalId, insumoId, minimo, maximo, existencia: 0 },
     });
+  }
+
+  /**
+   * Reporte de consumo de insumos por mes (ventas, merma, entradas) de una sucursal o, sin
+   * sucursal, de todas las de la empresa. Rango por días en la zona de cada sucursal; por omisión
+   * desde el día 1 de hace dos meses hasta hoy.
+   */
+  async consumoInsumos(filtro: { empresaId: string; sucursalIds: string[]; desde?: string; hasta?: string }) {
+    const sucursales = await this.prisma.sucursal.findMany({
+      where: { empresaId: filtro.empresaId, ...(filtro.sucursalIds.length ? { id: { in: filtro.sucursalIds } } : {}) },
+      select: { id: true, nombre: true, timezone: true },
+      orderBy: { nombre: "asc" },
+    });
+    if (!sucursales.length) throw new NotFoundException("Sucursal no encontrada");
+    const zona = sucursales[0].timezone ?? "America/Mexico_City";
+    const hoy = hoyEnZona(zona);
+    const [a, m] = hoy.split("-").map(Number);
+    const inicioDefault = new Date(Date.UTC(a, m - 3, 1));
+    const desde = filtro.desde ?? `${inicioDefault.getUTCFullYear()}-${String(inicioDefault.getUTCMonth() + 1).padStart(2, "0")}-01`;
+    const hasta = filtro.hasta ?? hoy;
+    let inicio: Date, fin: Date;
+    try {
+      inicio = limiteDelDia(desde, zona, "inicio");
+      fin = limiteDelDia(hasta, zona, "fin");
+    } catch {
+      throw new BadRequestException("Rango de fechas inválido");
+    }
+    const movimientos = await this.prisma.movimientoInventario.findMany({
+      where: {
+        sucursalId: { in: sucursales.map((s) => s.id) },
+        tipo: { in: [TipoMovimientoInventario.SALIDA, TipoMovimientoInventario.ENTRADA, TipoMovimientoInventario.MERMA] },
+        createdAt: { gte: inicio, lte: fin },
+      },
+      select: { sucursalId: true, insumoId: true, tipo: true, cantidad: true, motivo: true, createdAt: true },
+    });
+    const zonas = new Map(sucursales.map((s) => [s.id, s.timezone ?? zona]));
+    const { meses, filas } = agruparConsumo(
+      movimientos.map((mv) => ({ ...mv, tipo: String(mv.tipo), cantidad: Number(mv.cantidad) })),
+      (id) => zonas.get(id) ?? zona,
+    );
+    const insumos = await this.prisma.insumo.findMany({
+      where: { id: { in: [...new Set(filas.map((f) => f.insumoId))] } },
+      select: { id: true, nombre: true, unidadMedida: true, presentacionNombre: true, presentacionCantidad: true },
+    });
+    const porId = new Map(insumos.map((i) => [i.id, i]));
+    const nombreSuc = new Map(sucursales.map((s) => [s.id, s.nombre]));
+    return {
+      rango: { desde, hasta },
+      meses,
+      sucursales: sucursales.map((s) => ({ id: s.id, nombre: s.nombre })),
+      filas: filas
+        .map((f) => {
+          const ins = porId.get(f.insumoId);
+          return {
+            ...f,
+            insumo: ins?.nombre ?? "(insumo borrado)",
+            unidad: ins?.unidadMedida ?? "",
+            presentacionNombre: ins?.presentacionNombre ?? null,
+            presentacionCantidad: ins?.presentacionCantidad != null ? Number(ins.presentacionCantidad) : null,
+            sucursal: nombreSuc.get(f.sucursalId) ?? "",
+          };
+        })
+        .sort((x, y) => x.insumo.localeCompare(y.insumo, "es") || x.sucursal.localeCompare(y.sucursal, "es")),
+    };
   }
 
   listarMovimientos(sucursalId: string, insumoId?: string) {

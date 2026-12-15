@@ -25,9 +25,10 @@ TaskManager.defineTask(TAREA_SYNC, async () => {
   try {
     const db = await abrirBaseDeDatos();
     const pendientes = await contarPendientes(db);
-    if (pendientes === 0) return BackgroundFetch.BackgroundFetchResult.NoData;
-
+    // Aunque no haya ventas pendientes se corre la cola: sin nada que subir manda el latido, y
+    // así el ERP sigue viendo la tablet enlazada mientras la app está en segundo plano.
     await procesarCola(true);
+    if (pendientes === 0) return BackgroundFetch.BackgroundFetchResult.NoData;
 
     const quedan = await contarPendientes(db);
     // Informar si hubo datos nuevos ayuda a Android a decidir si vale la pena seguir

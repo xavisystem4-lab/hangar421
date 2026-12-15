@@ -4,7 +4,7 @@
  */
 export type NombreIcono =
   | "dashboard" | "ventas" | "turnos" | "reportes" | "plataformas" | "sucursales" | "mesas" | "solicitudes"
-  | "catalogo" | "recetario" | "inventario" | "compras" | "usuarios" | "correo" | "chevron" | "salir" | "actualizar"
+  | "catalogo" | "recetario" | "inventario" | "compras" | "usuarios" | "correo" | "chevron" | "salir" | "actualizar" | "buscar"
   | "grupoVentas" | "grupoOperacion" | "grupoProductos" | "grupoAlmacen" | "grupoAdmin";
 
 const TRAZOS: Record<NombreIcono, JSX.Element> = {
@@ -23,6 +23,7 @@ const TRAZOS: Record<NombreIcono, JSX.Element> = {
   usuarios: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5" /></>,
   correo: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>,
   chevron: <path d="M6 9l6 6 6-6" />,
+  buscar: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>,
   salir: <><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><path d="M10 17l-5-5 5-5M5 12h11" /></>,
   actualizar: <><path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 3v6h-6" /></>,
   grupoVentas: <><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></>,

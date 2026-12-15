@@ -25,6 +25,21 @@ const INTERVALO_MS = 45_000;
 // como "no se registró". Son unas pocas peticiones GET por tablet; no pesa.
 const INTERVALO_CATALOGO_MS = 5 * 60_000;
 
+/** Sin conexión con el ERP se reintenta mucho más seguido que el ciclo normal, para enlazarse en
+ *  cuanto la tablet tenga internet aunque Android no avise del cambio de red (el wifi siguió
+ *  "conectado" pero sin salida, o el ERP estuvo caído). Solo es el latido: no pesa. */
+const REINTENTO_SIN_CONEXION_MS = 10_000;
+let reintentoRapido: ReturnType<typeof setTimeout> | null = null;
+
+function programarReintentoSiSinConexion(): void {
+  const estado = useSyncStatusStore.getState().estado;
+  if (reintentoRapido || !intervalo || (estado !== "SIN_CONEXION" && estado !== "ERROR")) return;
+  reintentoRapido = setTimeout(() => {
+    reintentoRapido = null;
+    procesarCola(true).catch(() => undefined);
+  }, REINTENTO_SIN_CONEXION_MS);
+}
+
 let intervalo: ReturnType<typeof setInterval> | null = null;
 let intervaloCatalogo: ReturnType<typeof setInterval> | null = null;
 
@@ -140,6 +155,8 @@ export function detenerSync() {
   intervalo = null;
   if (intervaloCatalogo) clearInterval(intervaloCatalogo);
   intervaloCatalogo = null;
+  if (reintentoRapido) clearTimeout(reintentoRapido);
+  reintentoRapido = null;
 }
 
 /** Campos del payload que en el ERP son claves foráneas a Usuario. Se traducen con
@@ -171,7 +188,10 @@ let colaEnCurso: Promise<void> | null = null;
  *  estuviera registrada. Quien llega mientras hay una subida en curso espera esa misma. */
 export function procesarCola(ignorarBackoff = false): Promise<void> {
   if (!colaEnCurso) {
-    colaEnCurso = procesarColaUnaVez(ignorarBackoff).finally(() => { colaEnCurso = null; });
+    colaEnCurso = procesarColaUnaVez(ignorarBackoff).finally(() => {
+      colaEnCurso = null;
+      programarReintentoSiSinConexion();
+    });
   }
   return colaEnCurso;
 }
