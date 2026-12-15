@@ -133,3 +133,37 @@ describe("The Hang — enviar reporte por correo", () => {
     await expect(s.enviarReporte({ destinatarios: Array.from({ length: 6 }, (_, i) => `a${i}@b.com`), tabla }, { empresaId: "e", rol: "ADMIN_CORPORATIVO" })).rejects.toThrow("Máximo 5");
   });
 });
+
+describe("The Hang — voz con IA", () => {
+  it("pide el MP3 a OpenAI con voz juvenil y sin asteriscos ni emojis", async () => {
+    const env = { ...process.env };
+    process.env.OPENAI_API_KEY = "sk-prueba";
+    const original = global.fetch;
+    let cuerpo: any;
+    global.fetch = jest.fn(async (_url: any, init: any) => { cuerpo = JSON.parse(init.body); return new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }) as any;
+    try {
+      const s = new TheHangService({} as any, {} as any, {} as any, {} as any);
+      const audio = await s.voz("¡Listo! 👋 Vendiste **40 lattes**.");
+      expect([...audio]).toEqual([1, 2, 3]);
+      expect(cuerpo.model).toBe("gpt-4o-mini-tts");
+      expect(cuerpo.input).toBe("¡Listo!  Vendiste 40 lattes.");
+      expect(cuerpo.instructions).toMatch(/chavo joven/);
+      expect(s.vozIA).toBe(true);
+    } finally {
+      global.fetch = original;
+      process.env = env;
+    }
+  });
+
+  it("sin clave avisa que la voz con IA no está activada", async () => {
+    const env = { ...process.env };
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const s = new TheHangService({} as any, {} as any, {} as any, {} as any);
+      expect(s.vozIA).toBe(false);
+      await expect(s.voz("hola")).rejects.toThrow("OPENAI_API_KEY");
+    } finally {
+      process.env = env;
+    }
+  });
+});

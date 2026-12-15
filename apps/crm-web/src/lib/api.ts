@@ -94,3 +94,6 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, _yaRe
 }
 
 export { API_URL };
+
+/** Token de la sesión, para peticiones que no son JSON (p. ej. el audio de The Hang). */
+export const tokenSesion = () => token();

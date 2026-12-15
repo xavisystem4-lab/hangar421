@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { API_URL, apiFetch, tokenSesion } from "@/lib/api";
 import { useAuthCrm } from "@/lib/authClient";
 import { useSucursalActiva } from "@/store/sucursalActiva";
 import { EVENTO_VISTA } from "@/lib/buscadorMenu";
@@ -73,6 +73,13 @@ export function TheHang() {
   const [abierto, setAbierto] = useState(false);
   const [asomado, setAsomado] = useState(false);
   const [activo, setActivo] = useState<boolean | null>(null);
+  /** Voz con IA (OpenAI) disponible en el servidor; si no, voz del navegador. */
+  const vozIARef = useRef(false);
+  /** Cola de audio: el acuse y la respuesta suenan uno tras otro, nunca encimados. */
+  const colaVoz = useRef<Promise<void>>(Promise.resolve());
+  const audioActual = useRef<HTMLAudioElement | null>(null);
+  const generacionVoz = useRef(0);
+  const cacheVoz = useRef(new Map<string, string>());
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState("");
   const [adjuntos, setAdjuntos] = useState<AdjuntoListo[]>([]);
@@ -122,7 +129,9 @@ export function TheHang() {
 
   useEffect(() => {
     if (!abierto || activo !== null) return;
-    apiFetch<{ activo: boolean }>("/the-hang/estado").then((r) => setActivo(r.activo)).catch(() => setActivo(false));
+    apiFetch<{ activo: boolean; vozIA?: boolean }>("/the-hang/estado")
+      .then((r) => { setActivo(r.activo); vozIARef.current = !!r.vozIA; })
+      .catch(() => setActivo(false));
   }, [abierto, activo]);
 
   useEffect(() => {
@@ -136,7 +145,7 @@ export function TheHang() {
     listaRef.current?.scrollTo({ top: listaRef.current.scrollHeight, behavior: "smooth" });
   }, [mensajes, pensando]);
 
-  useEffect(() => () => { reconocimiento.current?.abort?.(); window.speechSynthesis?.cancel(); }, []);
+  useEffect(() => () => { reconocimiento.current?.abort?.(); window.speechSynthesis?.cancel(); audioActual.current?.pause(); }, []);
 
   if (!permitido) return null;
 
@@ -268,13 +277,68 @@ export function TheHang() {
     reconocimiento.current?.stop?.();
     setEscuchando(false);
   }
+  /** Detiene lo que esté sonando (IA o navegador) y vacía la cola. */
+  function callar() {
+    generacionVoz.current++;
+    audioActual.current?.pause();
+    audioActual.current = null;
+    colaVoz.current = Promise.resolve();
+    window.speechSynthesis?.cancel();
+    setHablando(null);
+  }
+
+  /** Audio MP3 de la voz con IA (con caché para los acuses que se repiten). */
+  async function audioIA(texto: string): Promise<string> {
+    const guardado = cacheVoz.current.get(texto);
+    if (guardado) return guardado;
+    const r = await fetch(`${API_URL}/the-hang/voz`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(tokenSesion() ? { Authorization: `Bearer ${tokenSesion()}` } : {}) },
+      body: JSON.stringify({ texto }),
+    });
+    if (!r.ok) throw new Error(`voz ${r.status}`);
+    const url = URL.createObjectURL(await r.blob());
+    if (texto.length < 80) cacheVoz.current.set(texto, url);
+    return url;
+  }
+
   /**
-   * Habla con voz de chavo joven (Galaviz, 15/12: "más natural, como adolescente, más fluido"):
+   * Habla con la voz con IA si el servidor la tiene (OpenAI, voz de chavo joven y fluida); si no,
+   * o si falla, con la del navegador. Todo pasa por una cola para no encimar acuse y respuesta.
+   */
+  function hablar(contenido: string, i = -1, alTerminar?: () => void) {
+    const generacion = generacionVoz.current;
+    // El audio se pide en cuanto llega el texto (no al llegar su turno) para que no haya pausa.
+    const audio = vozIARef.current ? audioIA(contenido).catch(() => null) : Promise.resolve(null);
+    colaVoz.current = colaVoz.current.then(async () => {
+      if (generacion !== generacionVoz.current) return;
+      const url = await audio;
+      if (generacion !== generacionVoz.current) return;
+      if (!url) {
+        await new Promise<void>((fin) => hablarNavegador(contenido, i, fin));
+        return;
+      }
+      await new Promise<void>((fin) => {
+        const a = new Audio(url);
+        audioActual.current = a;
+        a.onplay = () => setHablando(i);
+        a.onended = a.onerror = () => { audioActual.current = null; fin(); };
+        a.play().catch(() => { audioActual.current = null; hablarNavegador(contenido, i, fin); });
+      });
+    }).then(() => {
+      if (generacion !== generacionVoz.current) return;
+      setHablando(null);
+      alTerminar?.();
+    });
+  }
+
+  /**
+   * Voz del navegador (respaldo), de chavo joven (Galaviz, 15/12: "más natural, como adolescente, más fluido"):
    * tono un poco más agudo y ritmo ágil. Se parte por frases y se encolan: Chrome corta las
    * lecturas largas a los ~15 s y una frase a la vez suena más fluida. El acuse y la respuesta
    * se encolan uno tras otro.
    */
-  function hablar(contenido: string, i = -1, alTerminar?: () => void) {
+  function hablarNavegador(contenido: string, i = -1, alTerminar?: () => void) {
     const s = window.speechSynthesis;
     if (!s) { alTerminar?.(); return; }
     const limpio = contenido
@@ -301,10 +365,8 @@ export function TheHang() {
     });
   }
   function leerEnVoz(i: number, contenido: string) {
-    const s = window.speechSynthesis;
-    if (!s) return;
-    if (hablando === i) { s.cancel(); setHablando(null); return; }
-    s.cancel();
+    if (hablando === i) { callar(); return; }
+    callar();
     hablar(contenido, i);
   }
   function alternarModoVoz() {
@@ -312,7 +374,7 @@ export function TheHang() {
     setModoVoz(nuevo);
     modoVozRef.current = nuevo;
     try { localStorage.setItem(CLAVE_MODO_VOZ, nuevo ? "1" : "0"); } catch { /* sin almacenamiento */ }
-    window.speechSynthesis?.cancel();
+    callar();
     if (nuevo) {
       hablar(`Listo${nombre ? `, ${nombre}` : ""}. Platícame, ¿qué necesitas?`, -1, () => { if (modoVozRef.current) escuchar(); });
     } else {
@@ -372,9 +434,9 @@ export function TheHang() {
               🎧 <span>{modoVoz ? "Conversando" : "Hablar"}</span>
             </button>
             {mensajes.length > 1 && (
-              <button className="h421-hang-icono" title="Nueva conversación" onClick={() => { window.speechSynthesis?.cancel(); setMensajes([]); }}>↺</button>
+              <button className="h421-hang-icono" title="Nueva conversación" onClick={() => { callar(); setMensajes([]); }}>↺</button>
             )}
-            <button className="h421-hang-icono" title="Cerrar" aria-label="Cerrar chat" onClick={() => { detenerDictado(); window.speechSynthesis?.cancel(); setAbierto(false); }}>×</button>
+            <button className="h421-hang-icono" title="Cerrar" aria-label="Cerrar chat" onClick={() => { detenerDictado(); callar(); setAbierto(false); }}>×</button>
           </header>
 
           <div className="h421-hang-mensajes" ref={listaRef}>

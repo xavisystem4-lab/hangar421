@@ -53,6 +53,10 @@ type Bloque = { type: string; text?: string; id?: string; name?: string; input?:
 type MensajeApi = { role: "user" | "assistant"; content: string | unknown[] };
 
 export const MAX_MENSAJE = 1000;
+export const MAX_TEXTO_VOZ = 1500;
+const INSTRUCCIONES_VOZ =
+  "Habla en español de México como un chavo joven de unos 17 años: alegre, buena onda, relajado y muy natural, " +
+  "con ritmo fluido y conversacional, como si platicaras con un amigo del trabajo. Pronuncia bien cantidades y pesos.";
 const MAX_HISTORIAL = 10;
 const MAX_VUELTAS = 6;
 
@@ -74,6 +78,40 @@ export class TheHangService {
 
   get configurado() {
     return !!process.env.ANTHROPIC_API_KEY;
+  }
+
+  /** Voz con IA (OpenAI). Sin OPENAI_API_KEY el ERP usa la voz del navegador. */
+  get vozIA() {
+    return !!process.env.OPENAI_API_KEY;
+  }
+
+  /**
+   * Convierte una respuesta en audio MP3 con voz de chavo joven (Galaviz, 15/12: "más natural,
+   * como adolescente, más fluido"). gpt-4o-mini-tts acepta instrucciones de estilo; cuesta
+   * ~1.5 centavos de dólar por minuto. El ERP cae a la voz del navegador si esto falla.
+   */
+  async voz(texto: string): Promise<Buffer> {
+    const clave = process.env.OPENAI_API_KEY;
+    if (!clave) throw new ServiceUnavailableException("La voz con IA no está activada (falta OPENAI_API_KEY).");
+    const limpio = String(texto ?? "").replace(/\*\*/g, "").replace(/\p{Extended_Pictographic}/gu, "").trim().slice(0, MAX_TEXTO_VOZ);
+    if (!limpio) throw new BadRequestException("No hay texto que decir");
+    const resp = await fetch("https://api.openai.com/v1/audio/speech", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${clave}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.THE_HANG_VOZ_MODELO || "gpt-4o-mini-tts",
+        voice: process.env.THE_HANG_VOZ || "ash",
+        input: limpio,
+        instructions: INSTRUCCIONES_VOZ,
+        response_format: "mp3",
+      }),
+    });
+    if (!resp.ok) {
+      const detalle = await resp.text().catch(() => "");
+      this.log.error(`OpenAI voz ${resp.status}: ${detalle.slice(0, 300)}`);
+      throw new ServiceUnavailableException("La voz con IA no respondió.");
+    }
+    return Buffer.from(await resp.arrayBuffer());
   }
 
   async preguntar(datos: { mensaje: string; historial?: MensajeChat[]; sucursalId?: string | null; adjuntos?: Adjunto[]; modoVoz?: boolean }, quien: Solicitante): Promise<RespuestaTheHang> {
