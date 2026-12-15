@@ -807,3 +807,9 @@ html[data-navidad] .h421-hang-cabecera { background: radial-gradient(260px 120px
 .h421-hang-tabla-barra button { padding: 9px 16px; font-size: 14px; border-radius: 12px; border-width: 1.5px; }
 .h421-hang-visor-caja .h421-hang-tabla-barra { padding: 12px 16px; gap: 10px; }
 .h421-hang-visor-caja .h421-hang-tabla-barra button { padding: 11px 22px; font-size: 15px; }
+.h421-nav-pino-regalo { animation: h421-pino-regalo 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes h421-pino-regalo { 0%, 86%, 100% { transform: translateY(0); } 90% { transform: translateY(-3px) rotate(-3deg); } 94% { transform: translateY(0) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { .h421-nav-pino-regalo { animation: none; } }
+.h421-nav-pino-copo { animation: h421-pino-copo linear infinite; }
+@keyframes h421-pino-copo { from { transform: translate(0, -20px); opacity: 0; } 10% { opacity: .85; } 90% { opacity: .85; } to { transform: translate(8px, 270px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .h421-nav-pino-copo { display: none; } }
