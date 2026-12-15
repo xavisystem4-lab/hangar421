@@ -4,6 +4,7 @@ import { generarSalt, derivarHashPin, algoritmoHashActual } from "../auth/offlin
 import { obtenerOCrearDispositivoId, obtenerOCrearSucursalIdLocal } from "./dispositivoLocal";
 import { encolarSync } from "./outboxRepo";
 import { leerPermisosGuardados } from "../auth/permisosTerminal";
+import { cambiosDePermisosDelErp, type PermisoErp } from "../auth/permisosDelErp";
 
 export interface UsuarioLocal {
   id: string;
@@ -258,4 +259,22 @@ export async function mapaUsuariosErp(db: SQLiteDatabase): Promise<Map<string, s
     "SELECT id, erp_usuario_id FROM usuarios_locales WHERE erp_usuario_id IS NOT NULL",
   );
   return new Map(filas.filter((f) => f.erp_usuario_id).map((f) => [f.id, f.erp_usuario_id as string]));
+}
+
+/** Aplica lo que el ERP define de rol y permisos (ver auth/permisosDelErp). Devuelve cuántos cambió. */
+export async function aplicarPermisosDelErp(
+  db: SQLiteDatabase,
+  erp: PermisoErp[],
+  sucursalActiva: string | null,
+): Promise<number> {
+  const locales = await listarUsuariosLocales(db);
+  const cambios = cambiosDePermisosDelErp(locales, erp, sucursalActiva);
+  for (const c of cambios) {
+    if (c.permisos === undefined) {
+      await db.runAsync("UPDATE usuarios_locales SET rol = ? WHERE id = ?", c.rol, c.id);
+    } else {
+      await db.runAsync("UPDATE usuarios_locales SET rol = ?, permisos_json = ? WHERE id = ?", c.rol, c.permisos ? JSON.stringify(c.permisos) : null, c.id);
+    }
+  }
+  return cambios.length;
 }

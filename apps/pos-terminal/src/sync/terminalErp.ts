@@ -1,5 +1,7 @@
 import { abrirBaseDeDatos } from "../db/database";
 import { erpFetch, guardarTokensErp, obtenerTokensErp } from "../api/erpHttp";
+import { aplicarPermisosDelErp } from "../db/usuariosLocalesRepo";
+import type { PermisoErp } from "../auth/permisosDelErp";
 import { decodificarJwt } from "../auth/jwt";
 import { obtenerSucursalErp } from "../db/dispositivoLocal";
 import { guardarMonederos, type MonederoErp, type MovimientoMonederoErp } from "../db/monederoRepo";
@@ -70,4 +72,15 @@ export async function verificarPinEnErp(usuarioId: string, pin: string) {
     method: "POST",
     body: JSON.stringify({ usuarioId, pin }),
   });
+}
+
+/**
+ * Rol y permisos de cada persona, administrados desde el ERP (Usuarios → editar). Lo del ERP
+ * manda sobre lo de la tablet; quien no tiene casillas definidas en el ERP conserva las suyas.
+ */
+export async function refrescarPermisosDelErp(): Promise<void> {
+  if (!(await obtenerTokensErp())) return;
+  const db = await abrirBaseDeDatos();
+  const filas = await erpFetch<PermisoErp[]>("/auth/terminal/permisos");
+  await aplicarPermisosDelErp(db, filas, await obtenerSucursalErp(db));
 }

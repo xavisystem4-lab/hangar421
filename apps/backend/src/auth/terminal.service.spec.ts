@@ -89,3 +89,25 @@ describe("TerminalService", () => {
     });
   });
 });
+
+describe("TerminalService.permisos (permisos de la tablet definidos en el ERP)", () => {
+  it("devuelve rol y, si el ERP los definió, las casillas; sin definir no manda nada", async () => {
+    const { servicio, prisma } = crearServicio();
+    prisma.usuarioSucursal.findMany = jest.fn(async (args: any) => {
+      if (args?.select?.permisosJson) {
+        return [
+          { usuarioId: "laura", sucursalId: "suc-bj", rol: "CAJERO", permisosJson: { terminal: ["caja:abrir", "inventado", "venta:cobrar"] } },
+          { usuarioId: "dalia", sucursalId: "suc-bj", rol: "SUPERVISOR", permisosJson: { terminal: null } },
+          { usuarioId: "ana", sucursalId: "suc-mec", rol: "MESERO", permisosJson: {} },
+        ];
+      }
+      return [{ sucursal: { id: "suc-mec", nombre: "Mecánicos" } }, { sucursal: { id: "suc-bj", nombre: "Benito Juárez" } }];
+    });
+    const r = await servicio.permisos(SESION);
+    expect(r).toEqual([
+      { usuarioId: "laura", sucursalId: "suc-bj", rol: "CAJERO", permisosTerminal: ["venta:cobrar", "caja:abrir"] },
+      { usuarioId: "dalia", sucursalId: "suc-bj", rol: "SUPERVISOR", permisosTerminal: null },
+      { usuarioId: "ana", sucursalId: "suc-mec", rol: "MESERO" },
+    ]);
+  });
+});

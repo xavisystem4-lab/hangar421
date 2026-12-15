@@ -882,3 +882,17 @@ html[data-navidad] .h421-modal-usuario-cabecera { background: radial-gradient(30
   .h421-modal-usuario-caja { max-height: none; height: 100dvh; border-radius: 0; }
   .h421-modal-usuario-cuerpo { grid-template-columns: 1fr; padding: 12px; }
 }
+
+/* Usuarios → ¿Qué puede hacer en la tablet? (components/PermisosTablet.tsx) */
+.h421-permisos-pildora { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--h421-gray-50); border: 1px solid var(--h421-gray-200); color: var(--h421-gray-400); }
+.h421-permisos-pildora[data-personalizado="true"] { background: var(--h421-amber-bg); color: var(--h421-amber-texto); border-color: transparent; }
+.h421-permisos-grupos { display: grid; gap: 10px; }
+.h421-permisos-grupo { border: 1px solid var(--h421-gray-200); border-radius: 12px; padding: 8px 10px; }
+.h421-permisos-titulo { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--h421-gray-400); margin: 2px 0 6px; }
+.h421-permisos-item { display: flex; align-items: flex-start; gap: 10px; padding: 6px 6px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+.h421-permisos-item:hover { background: var(--h421-gray-50); }
+.h421-permisos-item input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--h421-green); flex-shrink: 0; }
+.h421-permisos-item span { flex: 1; }
+.h421-permisos-item small { display: block; font-size: 11.5px; color: var(--h421-gray-400); }
+.h421-permisos-item[data-marcado="false"] span { color: var(--h421-gray-400); }
+.h421-permisos-item em { font-style: normal; font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: var(--h421-green-bg); color: var(--h421-green); }

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import * as bcrypt from "bcryptjs";
-import { RolUsuario, TurnoTrabajo } from "@hangar421/shared";
+import { Prisma } from "@prisma/client";
+import { RolUsuario, TurnoTrabajo, normalizarPermisosTerminal } from "@hangar421/shared";
 import { PrismaService } from "../prisma/prisma.service";
 
 /** Primer nombre sin acentos ni mayúsculas: la misma persona tiene un usuario por sucursal. */
@@ -133,14 +134,38 @@ export class UsuariosService {
     });
   }
 
-  actualizarAsignacion(
+  /**
+   * Rol, turno, perfil y permisos de la tablet de una persona en una sucursal. Solo se aceptan esos
+   * campos (antes el body pasaba tal cual a Prisma). `permisosTerminal`: lista de claves de
+   * PERMISOS_TERMINAL, o `null` para volver a los del rol; se guarda en permisosJson.terminal y
+   * las tablets lo bajan en su siguiente sincronización (ver TerminalService.permisos).
+   */
+  async actualizarAsignacion(
     usuarioId: string,
     sucursalId: string,
-    data: Partial<{ rol: RolUsuario; turno: TurnoTrabajo | null; perfilId: string | null }>,
+    data: Partial<{ rol: RolUsuario; turno: TurnoTrabajo | null; perfilId: string | null; permisosTerminal: string[] | null }>,
   ) {
+    const cambios: Prisma.UsuarioSucursalUncheckedUpdateInput = {};
+    if (data.rol !== undefined) {
+      if (!Object.values(RolUsuario).includes(data.rol)) throw new BadRequestException("Rol no válido");
+      cambios.rol = data.rol as any;
+    }
+    if (data.turno !== undefined) cambios.turno = data.turno as any;
+    if (data.perfilId !== undefined) cambios.perfilId = data.perfilId || null;
+    if (data.permisosTerminal !== undefined) {
+      let permisos: string[] | null;
+      try {
+        permisos = normalizarPermisosTerminal(data.permisosTerminal);
+      } catch {
+        throw new BadRequestException("Los permisos deben ser una lista");
+      }
+      const actual = await this.prisma.usuarioSucursal.findUnique({ where: { usuarioId_sucursalId: { usuarioId, sucursalId } }, select: { permisosJson: true } });
+      const previo = actual?.permisosJson && typeof actual.permisosJson === "object" && !Array.isArray(actual.permisosJson) ? (actual.permisosJson as Record<string, unknown>) : {};
+      cambios.permisosJson = { ...previo, terminal: permisos } as Prisma.InputJsonValue;
+    }
     return this.prisma.usuarioSucursal.update({
       where: { usuarioId_sucursalId: { usuarioId, sucursalId } },
-      data,
+      data: cambios,
     });
   }
 

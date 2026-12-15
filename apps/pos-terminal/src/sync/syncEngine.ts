@@ -3,8 +3,9 @@ import { abrirBaseDeDatos } from "../db/database";
 import { pendientesParaDrenar, marcarSincronizado, marcarError, contarPendientes } from "../db/outboxRepo";
 import { erpFetch, obtenerTokensErp } from "../api/erpHttp";
 import { useSyncStatusStore } from "../store/syncStatusStore";
+import { useAuthLocalStore } from "../store/authLocalStore";
 import { refrescarCatalogo, refrescarInventario, ejecutarPull, conLimite, LIMITE_DESCARGA_MS } from "./pullEngine";
-import { asegurarSesionEnSucursalActiva, refrescarMonederos, refrescarTerminalMultisucursal } from "./terminalErp";
+import { asegurarSesionEnSucursalActiva, refrescarMonederos, refrescarPermisosDelErp, refrescarTerminalMultisucursal } from "./terminalErp";
 import { obtenerOCrearDispositivoId, obtenerSucursalErp } from "../db/dispositivoLocal";
 import { encolarUsuariosSinRegistrarEnErp, mapaUsuariosErp, marcarRegistradoEnErp } from "../db/usuariosLocalesRepo";
 import { registrarResultadoDescarga, type ResultadoDescarga } from "../db/estadoDescargaRepo";
@@ -87,6 +88,11 @@ async function descargarTodo(): Promise<ResultadoDescarga> {
   // Terminal multisucursal: sucursales, personas asignadas y precios de todas (no-op si no lo es).
   await paso("Sucursales y precios", refrescarTerminalMultisucursal);
   await paso("Monederos", refrescarMonederos);
+  await paso("Permisos", async () => {
+    await refrescarPermisosDelErp();
+    // Si a quien tiene la sesión abierta le cambiaron el rol o las casillas, se entera sin salir.
+    await useAuthLocalStore.getState().recargarUsuarioActual();
+  });
   await paso("Catálogo", refrescarCatalogo);
   await paso("Inventario", refrescarInventario);
   await paso("Mesas", ejecutarPull);
