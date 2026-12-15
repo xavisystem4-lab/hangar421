@@ -12,6 +12,7 @@ import { LogoHangar } from "@/components/LogoHangar";
 import { Foquitos, useNavidad } from "@/components/Navidad";
 import { PinoNavidad } from "@/components/PinoNavidad";
 import { EVENTO_VISTA, buscarOpciones } from "@/lib/buscadorMenu";
+import { useSuperusuario } from "@/lib/superusuario";
 
 const ADMINS = ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[];
 const ADMINS_Y_SUPERVISOR = ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"] as RolUsuario[];
@@ -25,6 +26,8 @@ interface ItemMenu {
   roles?: RolUsuario[];
   /** Para el buscador: lo que la gente escribe para llegar aquí. */
   palabras?: string[];
+  /** Solo lo ve el súper usuario (SoftGala), no los administradores del cliente. */
+  soloSuperusuario?: boolean;
 }
 
 interface GrupoMenu {
@@ -75,7 +78,7 @@ const GRUPOS: GrupoMenu[] = [
     id: "admin", titulo: "Administración", icono: "grupoAdmin",
     items: [
       { href: "/usuarios", label: "Usuarios", palabras: ["empleados", "permisos", "contraseña", "switch", "credito"], icono: "usuarios", roles: ADMINS },
-      { href: "/correo", label: "Correo", palabras: ["email", "reporte", "por", "correo"], icono: "correo", roles: ["ADMIN_CORPORATIVO"] as RolUsuario[] },
+      { href: "/correo", label: "Correo", palabras: ["email", "reporte", "por", "correo"], icono: "correo", roles: ["ADMIN_CORPORATIVO"] as RolUsuario[], soloSuperusuario: true },
     ],
   },
 ];
@@ -130,11 +133,12 @@ export function Sidebar({ abierto, onCerrar, colapsado: colapsadoEscritorio = fa
   const rol = contexto?.rol as RolUsuario | undefined;
   const { seleccion } = useSucursalActiva();
 
-  const permitido = (item: ItemMenu) => !item.roles || (!!rol && item.roles.includes(rol));
+  const superusuario = useSuperusuario(rol === "ADMIN_CORPORATIVO");
+  const permitido = (item: ItemMenu) => (!item.roles || (!!rol && item.roles.includes(rol))) && (!item.soloSuperusuario || superusuario === true);
   const grupos = useMemo(
     () => GRUPOS.map((g) => ({ ...g, items: g.items.filter(permitido) })).filter((g) => g.items.length > 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rol],
+    [rol, superusuario],
   );
   const veSolicitudes = grupos.some((g) => g.items.some((i) => i.href === "/solicitudes"));
   // Contador de solicitudes de producto pendientes: solo para quien ve esa pantalla.

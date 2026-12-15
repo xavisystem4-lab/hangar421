@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useAuthCrm } from "@/lib/authClient";
+import { useSuperusuario } from "@/lib/superusuario";
 
 type Proveedor = "gmail" | "outlook" | "otro";
 type Seguridad = "STARTTLS" | "SSL" | "NINGUNA";
@@ -55,7 +56,9 @@ export default function CorreoPage() {
   const [guardando, setGuardando] = useState<"" | "guardar" | "prueba">("");
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
 
-  const esAdmin = contexto?.rol === "ADMIN_CORPORATIVO";
+  // Correo es exclusivo del súper usuario (SoftGala): el servidor también lo bloquea.
+  const superusuario = useSuperusuario(contexto?.rol === "ADMIN_CORPORATIVO");
+  const esAdmin = contexto?.rol === "ADMIN_CORPORATIVO" && superusuario === true;
   const [gmailOcupado, setGmailOcupado] = useState<"" | "conectar" | "desconectar" | "prueba">("");
 
   // Regreso de Google tras "Conectar con Google": ?gmail=ok|error&mensaje=…
@@ -162,11 +165,12 @@ export default function CorreoPage() {
     }
   }
 
+  if (contexto?.rol === "ADMIN_CORPORATIVO" && superusuario === null) return null;
   if (contexto && !esAdmin) {
     return (
       <div>
         <h1 style={{ marginTop: 0 }}>Correo</h1>
-        <div className="card">Solo el Administrador corporativo puede configurar el correo de la empresa.</div>
+        <div className="card">La configuración del correo la administra SoftGala. Si necesitas cambiarla, avísale a soporte.</div>
       </div>
     );
   }

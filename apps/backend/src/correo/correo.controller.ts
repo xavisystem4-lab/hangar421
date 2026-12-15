@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Post, Put, Query, Req, Res, UseGuards } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { Public } from "../common/decorators/public.decorator";
+import { SuperusuarioGuard } from "../common/superusuario/superusuario";
 import { ApiTags } from "@nestjs/swagger";
 import { RolUsuario } from "@hangar421/shared";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
@@ -10,9 +11,9 @@ import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Audit } from "../common/interceptors/audit.interceptor";
 import { CorreoService, PRESETS_CORREO, type GuardarConfiguracionCorreo } from "./correo.service";
 
-/** Admin → Correo del ERP: solo ADMIN_CORPORATIVO (es la cuenta que envía en nombre de la empresa). */
+/** Admin → Correo del ERP: solo el súper usuario (SoftGala), ver common/superusuario. */
 @ApiTags("correo")
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, SuperusuarioGuard)
 @Controller("correo")
 export class CorreoController {
   constructor(private correo: CorreoService) {}

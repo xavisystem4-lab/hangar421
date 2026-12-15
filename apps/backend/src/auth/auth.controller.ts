@@ -9,6 +9,8 @@ import { SucursalLibre } from "../common/decorators/sucursal-libre.decorator";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { AuthService } from "./auth.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { esSuperusuario } from "../common/superusuario/superusuario";
 import { VinculacionService } from "./vinculacion.service";
 import { CrearCodigoVinculacionDto, LoginCredencialesDto, LoginPinDto, RefreshTokenDto, SwitchSucursalDto, VincularDispositivoDto } from "./dto/login.dto";
 
@@ -18,7 +20,14 @@ export class AuthController {
   constructor(
     private auth: AuthService,
     private vinculacion: VinculacionService,
+    private prisma: PrismaService,
   ) {}
+
+  /** ¿La sesión es del súper usuario (SoftGala)? El ERP lo usa para mostrar opciones exclusivas. */
+  @Get("superusuario")
+  async superusuario(@CurrentUser() user: { sub: string }) {
+    return { superusuario: await esSuperusuario(this.prisma, user?.sub) };
+  }
 
   @Public()
   @Get("usuarios-login")
