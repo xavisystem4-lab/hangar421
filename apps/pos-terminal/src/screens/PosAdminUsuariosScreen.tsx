@@ -336,7 +336,7 @@ function EditorPermisos({
         <Text style={estilos.ayuda}>
           {esYo
             ? "No puedes cambiar tu propio rol."
-            : "Su rol lo asigna el ERP para esta sucursal; cámbialo allá (Usuarios). Sus funciones sí se ajustan aquí."}
+            : "Su rol lo asigna el ERP para esta sucursal; cámbialo allá (Usuarios)."}
         </Text>
       ) : (
         <>
@@ -371,6 +371,7 @@ function EditorPermisos({
 
       <Text style={[estilos.subtitulo, { marginTop: 12 }]}>¿Qué puede hacer?</Text>
       {admin && <Text style={estilos.ayuda}>Un administrador tiene todas las funciones, incluida la gestión de usuarios.</Text>}
+      <Text style={estilos.ayuda}>Si en el ERP (Usuarios → Editar → "¿Qué puede hacer en la tablet?") ya marcaron sus funciones, esas mandan y se aplican en la siguiente sincronización.</Text>
 
       {GRUPOS_PERMISOS.map((grupo) => (
         <View key={grupo.titulo} style={{ marginTop: 8 }}>

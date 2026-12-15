@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/api";
 import { useAuthCrm } from "@/lib/authClient";
 import { ModalSwitchSucursal } from "@/components/ModalSwitchSucursal";
 import { ListaCreditos, PanelCreditoEmpleado } from "@/components/CreditoEmpleados";
+import { PermisosTablet } from "@/components/PermisosTablet";
 
 interface UsuarioSucursalRow {
   usuarioId: string;
@@ -14,6 +15,7 @@ interface UsuarioSucursalRow {
   rol: RolUsuario;
   turno: TurnoTrabajo | null;
   perfilId: string | null;
+  permisosJson?: unknown;
   activo: boolean;
   usuario: { id: string; nombre: string; email: string | null; username: string | null; activo: boolean; tienePassword?: boolean; tienePin?: boolean };
   perfil: { id: string; nombre: string } | null;
@@ -559,7 +561,7 @@ export default function UsuariosPage() {
             <div className="h421-modal-usuario-cuerpo">
           <div>
             <div className="card">
-              <h3 style={{ marginTop: 0 }}>Acceso y permisos</h3>
+              <h3 style={{ marginTop: 0 }}>Rol y acceso</h3>
 
               <label style={{ fontSize: 13, color: "var(--h421-gray-400)" }}>Rol</label>
               <select value={usuarioEditando.rol} onChange={(e) => { const rol = e.target.value as RolUsuario; setUsuarioEditando((u) => u && { ...u, rol }); guardarAsignacion({ rol }); }}
@@ -604,6 +606,13 @@ export default function UsuariosPage() {
                 <button onClick={guardarPin} disabled={nuevoPin.length < 4} style={{ background: "var(--h421-navy)", color: "#fff", padding: "0 14px", opacity: nuevoPin.length < 4 ? 0.5 : 1 }}>Guardar</button>
               </div>
             </div>
+            <PermisosTablet
+              usuarioId={usuarioEditando.usuarioId}
+              sucursalId={usuarioEditando.sucursalId}
+              rol={usuarioEditando.rol}
+              permisosJson={usuarioEditando.permisosJson}
+              onGuardado={(permisosJson) => setUsuarioEditando((u) => u && { ...u, permisosJson })}
+            />
           </div>
           <div>
 

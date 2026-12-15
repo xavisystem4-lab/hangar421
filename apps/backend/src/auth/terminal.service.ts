@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import * as bcrypt from "bcryptjs";
-import { JwtPayload, RolUsuario } from "@hangar421/shared";
+import { JwtPayload, RolUsuario, normalizarPermisosTerminal } from "@hangar421/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { PREFIJO_USUARIO_TERMINAL } from "../common/usuario-terminal.util";
 
@@ -106,6 +106,28 @@ export class TerminalService {
    * (el precio de la sucursal si tiene uno, si no el base). Con esto la tablet puede cambiar de
    * sucursal sin conexión y cobrar con los precios correctos de la nueva.
    */
+  /**
+   * Rol y permisos de la tablet de cada persona en las sucursales de la terminal (Galaviz, 15/12:
+   * administrar desde el ERP qué puede hacer cada quien). `permisosTerminal`: `undefined` = el ERP
+   * no los ha definido (la tablet conserva los suyos); `null` = los del rol; lista = esas casillas.
+   */
+  async permisos(sesion: JwtPayload) {
+    const ids = (await this.sucursalesDeLaSesion(sesion)).map((s) => s.id);
+    const filas = await this.prisma.usuarioSucursal.findMany({
+      where: { sucursalId: { in: ids }, activo: true, usuario: { empresaId: sesion.empresaId, activo: true, eliminado: false } },
+      select: { usuarioId: true, sucursalId: true, rol: true, permisosJson: true },
+    });
+    return filas.map((f) => {
+      const json = f.permisosJson && typeof f.permisosJson === "object" && !Array.isArray(f.permisosJson) ? (f.permisosJson as Record<string, unknown>) : {};
+      return {
+        usuarioId: f.usuarioId,
+        sucursalId: f.sucursalId,
+        rol: f.rol,
+        ...("terminal" in json ? { permisosTerminal: normalizarPermisosTerminal(json.terminal) } : {}),
+      };
+    });
+  }
+
   async precios(sesion: JwtPayload) {
     const ids = (await this.sucursalesDeLaSesion(sesion)).map((s) => s.id);
     const productos = await this.prisma.producto.findMany({

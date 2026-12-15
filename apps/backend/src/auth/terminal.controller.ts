@@ -36,6 +36,12 @@ export class TerminalController {
     return this.terminal.verificarPin(req.user, dto.usuarioId, dto.pin);
   }
 
+  /** Rol y permisos de cada persona en las sucursales de la terminal, definidos en el ERP. */
+  @Get("permisos")
+  permisos(@Req() req: any) {
+    return this.terminal.permisos(req.user);
+  }
+
   @Get("precios")
   precios(@Req() req: any) {
     return this.terminal.precios(req.user);

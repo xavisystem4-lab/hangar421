@@ -28,6 +28,7 @@ interface AuthLocalState {
   entrar: (usuarioLocalId: string, pin: string) => Promise<void>;
   elegirSucursal: (sucursal: SucursalTerminal) => Promise<void>;
   salir: () => void;
+  recargarUsuarioActual: () => Promise<void>;
 }
 
 /** Sesión LOCAL, sin JWT de larga duración — a propósito (ver Decisión #3 del plan): no hay un
@@ -139,4 +140,12 @@ export const useAuthLocalStore = create<AuthLocalState>((set, get) => ({
   },
 
   salir: () => set({ usuario: null, eligiendoSucursal: null, misSucursales: [] }),
+
+  /** Relee de la base a la persona con sesión (p. ej. tras bajar sus permisos del ERP). */
+  recargarUsuarioActual: async () => {
+    const actual = get().usuario;
+    if (!actual) return;
+    const fresco = await obtenerUsuarioLocal(await abrirBaseDeDatos(), actual.id);
+    if (fresco && get().usuario?.id === actual.id) set({ usuario: { ...actual, rol: fresco.rol, permisos: fresco.permisos } });
+  },
 }));
