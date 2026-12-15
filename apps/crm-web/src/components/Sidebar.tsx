@@ -8,6 +8,8 @@ import { useAuthCrm } from "@/lib/authClient";
 import { useSucursalActiva } from "@/store/sucursalActiva";
 import { usarSolicitudesPendientes } from "@/lib/solicitudes";
 import { IconoMenu, type NombreIcono } from "@/components/IconoMenu";
+import { LogoHangar } from "@/components/LogoHangar";
+import { Foquitos, useNavidad } from "@/components/Navidad";
 
 const ADMINS = ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL"] as RolUsuario[];
 const ADMINS_Y_SUPERVISOR = ["ADMIN_CORPORATIVO", "ADMIN_SUCURSAL", "SUPERVISOR"] as RolUsuario[];
@@ -110,6 +112,7 @@ export function Sidebar({ abierto, onCerrar, colapsado: colapsadoEscritorio = fa
   }, []);
   const colapsado = colapsadoEscritorio && !esCelular;
   const { contexto, logout } = useAuthCrm();
+  const [navidad] = useNavidad();
   const rol = contexto?.rol as RolUsuario | undefined;
   const { seleccion } = useSucursalActiva();
 
@@ -161,10 +164,10 @@ export function Sidebar({ abierto, onCerrar, colapsado: colapsadoEscritorio = fa
 
   return (
     <aside className="h421-sidebar" data-abierto={abierto} data-colapsado={colapsado}>
+      {navidad && <Foquitos cuantos={colapsado ? 3 : 9} />}
       <div className="h421-sb-cabecera">
         <div className="h421-sb-texto">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-light.png" alt="HANGAR 421" style={{ height: 24, width: "auto", display: "block" }} />
+          <LogoHangar alto={24} gorro={navidad} />
           <div className="h421-sb-subtitulo">ERP corporativo</div>
         </div>
         {onAlternarColapso && (

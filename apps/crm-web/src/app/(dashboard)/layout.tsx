@@ -7,6 +7,7 @@ import { useThemeStore } from "@/store/themeStore";
 import { Sidebar } from "@/components/Sidebar";
 import { ChipSucursalActiva, SelectorSucursal } from "@/components/SelectorSucursal";
 import { BotonTema } from "@/components/BotonTema";
+import { AplicarNavidad, BannerNavidad, BotonNavidad } from "@/components/Navidad";
 import { useSucursalActiva } from "@/store/sucursalActiva";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -68,6 +69,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
+      <AplicarNavidad />
       <button
         className="h421-menu-hamburguesa"
         onClick={() => setMenuAbierto((a) => !a)}
@@ -81,9 +83,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Sucursal activa siempre visible: el error caro en un ERP multisucursal es mirar los
             datos de una creyendo que son de otra. */}
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 18 }}>
+          <BotonNavidad />
           <ChipSucursalActiva onCambiar={() => setCambiandoSucursal(true)} />
           <BotonTema />
         </div>
+        {pathname?.startsWith("/dashboard") && <BannerNavidad nombre={contexto.usuario.nombre?.split(" ")[0]} />}
         {/* Sin sucursal elegida no se renderiza ninguna página: así ninguna puede consultar con
             un contexto a medias ni enseñar datos antes de que el usuario decida cuáles. */}
         {seleccion ? children : null}

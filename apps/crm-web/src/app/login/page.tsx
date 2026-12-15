@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthCrm } from "@/lib/authClient";
 import { LogoHangar } from "@/components/LogoHangar";
+import { esTemporadaNavidad } from "@/components/Navidad";
 
 /**
  * Login del ERP: foto del café de fondo (desenfocada) y una tarjeta de cristal con la marca a la
@@ -14,7 +15,8 @@ import { LogoHangar } from "@/components/LogoHangar";
  * logo). Para revisarlos: /login?tema=navidad o /login?tema=sobrio.
  */
 type Tema = "navidad" | "sobrio";
-const TEMA_POR_OMISION: Tema = "navidad";
+/** En temporada (1 dic – 6 ene) sale la navideña; fuera de temporada, la sobria sin gorro. */
+const TEMA_POR_OMISION: Tema = esTemporadaNavidad() ? "navidad" : "sobrio";
 
 /** Copos con valores fijos (no Math.random): el HTML del servidor y del navegador coinciden. */
 const COPOS = Array.from({ length: 46 }, (_, i) => ({
@@ -80,7 +82,7 @@ export default function LoginPage() {
 
         <section className="h421-login-marca">
           <div className="h421-login-logo-anillo">
-            <LogoHangar alto={58} gorro />
+            <LogoHangar alto={58} gorro={esTemporadaNavidad()} />
           </div>
           {navidad && <span className="h421-login-chip">✨ Felices fiestas</span>}
           <p className="h421-login-lema">Ventas, inventario y cortes de todas tus sucursales, en tiempo real.</p>

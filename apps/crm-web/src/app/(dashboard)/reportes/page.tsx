@@ -84,6 +84,13 @@ export default function ReportesPage() {
     }
     setVista(v);
   }
+  // Entrando directo con ?vista=consumo también arranca en los últimos 3 meses.
+  useEffect(() => {
+    if (vista !== "consumo") return;
+    const ahora = new Date();
+    setDesde(fechaISO(new Date(ahora.getFullYear(), ahora.getMonth() - 2, 1)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const resumenDidi = useResumenDidi(sucursalId, desde, hasta);
 
   // La sucursal la fija el contexto global (cabecera). Antes esta página elegía siempre la
