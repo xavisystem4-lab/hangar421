@@ -13,6 +13,7 @@ import { BotonesExportar } from "@/components/BotonesExportar";
 import { ReporteDidi } from "@/components/ReporteDidi";
 import { ReporteOrigenClientes } from "@/components/ReporteOrigenClientes";
 import { ReporteConsumoInsumos } from "@/components/ReporteConsumoInsumos";
+import { EVENTO_VISTA } from "@/lib/buscadorMenu";
 import { ReporteProductosVendidos } from "@/components/ReporteProductosVendidos";
 import { ReporteDelPeriodo } from "@/components/ReporteDelPeriodo";
 import { TarjetaDidi } from "@/components/TarjetaDidi";
@@ -39,6 +40,8 @@ const ETIQUETA_METODO: Record<string, string> = {
 function fechaISO(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+const FECHA_URL = /^\d{4}-\d{2}-\d{2}$/;
 
 export default function ReportesPage() {
   const { contexto } = useAuthCrm();
@@ -84,9 +87,31 @@ export default function ReportesPage() {
     }
     setVista(v);
   }
-  // Entrando directo con ?vista=consumo también arranca en los últimos 3 meses.
+  // El buscador del menú cambia de pestaña aunque ya estemos en Reportes.
   useEffect(() => {
-    if (vista !== "consumo") return;
+    const cambiar = (e: Event) => {
+      const d = (e as CustomEvent<string | { vista: string; desde?: string | null; hasta?: string | null }>).detail;
+      const v = typeof d === "string" ? d : d?.vista;
+      if (["ventas", "productos", "periodo", "credito", "didi", "origen", "consumo"].includes(v)) cambiarVista(v as typeof vista);
+      // The Hang trae el reporte con las fechas que se le pidieron.
+      if (typeof d === "object" && d?.desde && d?.hasta && FECHA_URL.test(d.desde) && FECHA_URL.test(d.hasta)) {
+        const { desde: de, hasta: ha } = d;
+        setTimeout(() => { setDesde(de); setHasta(ha); }, 0);
+      }
+    };
+    window.addEventListener(EVENTO_VISTA, cambiar);
+    return () => window.removeEventListener(EVENTO_VISTA, cambiar);
+  });
+  // Entrando con ?desde=&hasta= (botones de The Hang) se usa ese rango; con ?vista=consumo sin
+  // fechas arranca en los últimos 3 meses.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    // Al llegar con router.push la URL nueva puede no estar lista cuando se crea el estado inicial.
+    const vq = q.get("vista");
+    if (vq && vq !== vista && ["ventas", "productos", "periodo", "credito", "didi", "origen", "consumo"].includes(vq)) setVista(vq as typeof vista);
+    const d = q.get("desde"), h = q.get("hasta");
+    if (d && h && FECHA_URL.test(d) && FECHA_URL.test(h)) { setDesde(d); setHasta(h); return; }
+    if ((vq ?? vista) !== "consumo") return;
     const ahora = new Date();
     setDesde(fechaISO(new Date(ahora.getFullYear(), ahora.getMonth() - 2, 1)));
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -20,6 +20,7 @@ import { CajaModule } from "./caja/caja.module";
 import { InventarioModule } from "./inventario/inventario.module";
 import { ProveedoresModule } from "./proveedores/proveedores.module";
 import { OrigenesClienteModule } from "./origenes-cliente/origenes-cliente.module";
+import { TheHangModule } from "./the-hang/the-hang.module";
 import { TraspasosModule } from "./traspasos/traspasos.module";
 import { ClientesModule } from "./clientes/clientes.module";
 import { ReportesModule } from "./reportes/reportes.module";
@@ -60,6 +61,7 @@ import { CambiosErpInterceptor } from "./common/interceptors/cambios-erp.interce
     InventarioModule,
     ProveedoresModule,
     OrigenesClienteModule,
+    TheHangModule,
     TraspasosModule,
     ClientesModule,
     ReportesModule,

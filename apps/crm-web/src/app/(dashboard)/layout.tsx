@@ -8,6 +8,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { ChipSucursalActiva, SelectorSucursal } from "@/components/SelectorSucursal";
 import { BotonTema } from "@/components/BotonTema";
 import { AplicarNavidad, BannerNavidad, BotonNavidad } from "@/components/Navidad";
+import { TheHang } from "@/components/TheHang";
 import { useSucursalActiva } from "@/store/sucursalActiva";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -92,6 +93,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             un contexto a medias ni enseñar datos antes de que el usuario decida cuáles. */}
         {seleccion ? children : null}
       </main>
+
+      {seleccion && <TheHang />}
 
       {(!seleccion || cambiandoSucursal) && (
         <SelectorSucursal onCerrar={seleccion ? () => setCambiandoSucursal(false) : undefined} />
