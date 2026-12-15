@@ -12,6 +12,7 @@ import { ReporteCreditoEmpleados } from "@/components/ReporteCreditoEmpleados";
 import { BotonesExportar } from "@/components/BotonesExportar";
 import { ReporteDidi } from "@/components/ReporteDidi";
 import { ReporteOrigenClientes } from "@/components/ReporteOrigenClientes";
+import { ReporteConsumoInsumos } from "@/components/ReporteConsumoInsumos";
 import { ReporteProductosVendidos } from "@/components/ReporteProductosVendidos";
 import { ReporteDelPeriodo } from "@/components/ReporteDelPeriodo";
 import { TarjetaDidi } from "@/components/TarjetaDidi";
@@ -56,10 +57,10 @@ export default function ReportesPage() {
   const [cargando, setCargando] = useState(false);
   /** "ventas" = el reporte de siempre; "credito" = consumo del crédito de cada empleada;
    *  "didi" = ventas de DiDi y ganancia real. `?vista=didi` abre directo esa pestaña. */
-  const [vista, setVista] = useState<"ventas" | "productos" | "periodo" | "credito" | "didi" | "origen">(() => {
+  const [vista, setVista] = useState<"ventas" | "productos" | "periodo" | "credito" | "didi" | "origen" | "consumo">(() => {
     if (typeof window === "undefined") return "ventas";
     const v = new URLSearchParams(window.location.search).get("vista");
-    return v === "didi" || v === "credito" || v === "productos" || v === "periodo" || v === "origen" ? v : "ventas";
+    return v === "didi" || v === "credito" || v === "productos" || v === "periodo" || v === "origen" || v === "consumo" ? v : "ventas";
   });
 
   /** "Productos vendidos" abre con el día de hoy (se puede cambiar arriba con Desde/Hasta). */
@@ -74,6 +75,12 @@ export default function ReportesPage() {
       const ahora = new Date();
       setDesde(fechaISO(new Date(ahora.getFullYear(), ahora.getMonth(), 1)));
       setHasta(fechaISO(new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0)));
+    }
+    // "Consumo de insumos" abre con los últimos 3 meses para comparar mes contra mes.
+    if (v === "consumo" && vista !== "consumo") {
+      const ahora = new Date();
+      setDesde(fechaISO(new Date(ahora.getFullYear(), ahora.getMonth() - 2, 1)));
+      setHasta(fechaISO(ahora));
     }
     setVista(v);
   }
@@ -150,7 +157,7 @@ export default function ReportesPage() {
       </div>
 
       <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-        {([["ventas", "Ventas"], ["periodo", "🏆 Quién vende más"], ["productos", "📦 Productos vendidos"], ["didi", "🛵 DiDi"], ["credito", "👛 Crédito de empleados"], ["origen", "📍 Origen de clientes"]] as const).map(([id, etiqueta]) => (
+        {([["ventas", "Ventas"], ["periodo", "🏆 Quién vende más"], ["productos", "📦 Productos vendidos"], ["didi", "🛵 DiDi"], ["credito", "👛 Crédito de empleados"], ["origen", "📍 Origen de clientes"], ["consumo", "🥛 Consumo de insumos"]] as const).map(([id, etiqueta]) => (
           <button key={id} onClick={() => cambiarVista(id)}
             style={{ padding: "8px 14px", fontSize: 13, fontWeight: 700, borderRadius: 999,
               background: vista === id ? "var(--h421-navy)" : "transparent", color: vista === id ? "#fff" : "var(--h421-navy-texto)",
@@ -172,6 +179,14 @@ export default function ReportesPage() {
         <ReporteCreditoEmpleados sucursalId={sucursalId} sucursalNombre={seleccion?.nombre ?? undefined} desde={desde} hasta={hasta} />
       ) : vista === "productos" ? (
         <ReporteProductosVendidos sucursalId={sucursalId} sucursalNombre={seleccion?.nombre ?? undefined} desde={desde} hasta={hasta} />
+      ) : vista === "consumo" ? (
+        <ReporteConsumoInsumos
+          sucursalId={seleccion?.sucursalId ?? ""}
+          sucursalNombre={seleccion?.nombre ?? undefined}
+          desde={desde}
+          hasta={hasta}
+          onRango={(d, h) => { setDesde(d); setHasta(h); }}
+        />
       ) : vista === "origen" ? (
         <ReporteOrigenClientes sucursalId={sucursalId} sucursalNombre={seleccion?.nombre ?? undefined} desde={desde} hasta={hasta} />
       ) : vista === "didi" ? (

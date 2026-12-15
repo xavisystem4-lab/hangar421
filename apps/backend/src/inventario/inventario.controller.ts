@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { RolUsuario, TipoMovimientoInventario } from "@hangar421/shared";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
@@ -182,6 +182,21 @@ export class InventarioController {
   @Roles(RolUsuario.ADMIN_CORPORATIVO, RolUsuario.ADMIN_SUCURSAL)
   fijarMinimo(@Body() body: { sucursalId: string; insumoId: string; minimo: number; maximo?: number }) {
     return this.inventario.fijarMinimo(body.sucursalId, body.insumoId, body.minimo, body.maximo);
+  }
+
+  /** Consumo de insumos por mes (ventas, merma, entradas). Sin sucursal = todas (solo corporativo). */
+  @Get("consumo")
+  @Roles(RolUsuario.ADMIN_CORPORATIVO, RolUsuario.ADMIN_SUCURSAL, RolUsuario.SUPERVISOR)
+  consumo(@Req() req: any, @Query("sucursalId") sucursalId?: string, @Query("desde") desde?: string, @Query("hasta") hasta?: string) {
+    const u = req.user;
+    if (!sucursalId && u.rol !== RolUsuario.ADMIN_CORPORATIVO) {
+      if (!u.sucursalId) throw new ForbiddenException("Elige una sucursal");
+      sucursalId = u.sucursalId;
+    }
+    if (sucursalId && u.rol !== RolUsuario.ADMIN_CORPORATIVO && u.sucursalId && u.sucursalId !== sucursalId) {
+      throw new ForbiddenException("No tienes acceso a esta sucursal");
+    }
+    return this.inventario.consumoInsumos({ empresaId: u.empresaId, sucursalIds: sucursalId ? [sucursalId] : [], desde, hasta });
   }
 
   @Get("movimientos")
