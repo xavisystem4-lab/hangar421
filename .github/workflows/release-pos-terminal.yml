@@ -73,6 +73,32 @@ jobs:
       # el JS, necesita Metro corriendo en una máquina de desarrollo. "release" sí lo embebe todo
       # (JS + módulos nativos, incluido expo-sqlite), standalone, firmado con la keystore de
       # depuración de Gradle por defecto.
+      # Maven Central a veces responde 429 (Too Many Requests) a los runners de GitHub y la
+      # compilación falla al resolver plugins. Este init script pone el espejo de Google de Maven
+      # Central primero en todas las listas de repositorios (también en los builds incluidos,
+      # como el plugin de Gradle de React Native); Maven Central queda como respaldo.
+      - name: Espejo de Maven Central para Gradle
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/espejo-maven.gradle <<'EOF'
+          def espejo = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+            // El settings aún no corre: lo que se declare aquí queda primero. Se añaden también
+            // el portal de plugins y google() porque al declarar repositorios Gradle ya no pone
+            // el portal por defecto.
+            settings.pluginManagement.repositories {
+              maven { url espejo }
+              gradlePluginPortal()
+              google()
+            }
+            settings.buildscript.repositories { maven { url espejo } }
+          }
+          allprojects {
+            buildscript { repositories { maven { url espejo } } }
+            repositories { maven { url espejo } }
+          }
+          EOF
+
       - name: Compilar el .apk (release standalone, JS + módulos nativos embebidos)
         working-directory: apps/pos-terminal/android
         run: |
