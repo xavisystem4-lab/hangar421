@@ -105,7 +105,7 @@ export function BannerNavidad({ nombre }: { nombre?: string }) {
       <Foquitos cuantos={16} />
       <div className="h421-nav-banner-texto">
         <div className="h421-nav-banner-titulo">🎄 ¡Felices fiestas{nombre ? `, ${nombre}` : ""}!</div>
-        <div className="h421-nav-banner-sub">Todo el equipo de HANGAR 421 les desea una feliz Navidad y un próspero {anio}.</div>
+        <div className="h421-nav-banner-sub">Todo el equipo de SoftGala les desea una feliz Navidad y un próspero {anio}.</div>
       </div>
       <div className="h421-nav-banner-adorno" aria-hidden="true">
         <span>🎁</span><span>☕</span><span>⭐</span>
