@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { esEco, esVozDeLaPersona, pideContinuar } from "../lib/interrupcionVoz";
+import { esEco, esVozDeLaPersona, pideContinuar } from "@hangar421/shared";
 import { usePathname, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { useAuthCrm } from "@/lib/authClient";
@@ -292,7 +292,10 @@ export function TheHang() {
       .replace(/\s*\n+\s*/g, ". ")
       .replace(/\.\s*\./g, ".")
       .trim();
-    const frases = limpio.match(/[^.!?¿¡]+[.!?]*|[¿¡][^?!]+[?!]/g)?.map((f) => f.trim()).filter(Boolean) ?? [limpio];
+    // Se corta solo donde termina una oración (signo + espacio): así "1.4 kg" o "$4,250.50" no
+    // se parten a la mitad al leerlos.
+    const frases = limpio.split(/(?<=[.!?…])\s+/).map((f) => f.trim()).filter(Boolean);
+    if (frases.length === 0) frases.push(limpio);
     const voz = elegirVoz();
     const natural = !!voz && /natural|online|neural/i.test(voz.name);
     lecturaRef.current = { frases, actual: 0, i, alTerminar };
