@@ -317,7 +317,7 @@ export function Sidebar({ abierto, onCerrar, colapsado: colapsadoEscritorio = fa
           </button>
         )}
         <div className="h421-sb-version h421-sb-texto">
-          <span>v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0"}</span>
+          <span>v{process.env.NEXT_PUBLIC_APP_VERSION ?? ""}</span>
           {/* El ERP es web: "Actualizar versión" recarga sin caché para tomar la última publicada. */}
           <button onClick={() => window.location.reload()} title="Cargar la versión más reciente del ERP">
             <IconoMenu nombre="actualizar" tamano={12} /> Actualizar versión

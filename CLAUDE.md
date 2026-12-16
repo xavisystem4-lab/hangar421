@@ -109,6 +109,11 @@ NestJS + Prisma + PostgreSQL + Socket.IO, un módulo por dominio en `apps/backen
 
 ## Releases
 
+**Versión del ERP (`apps/crm-web`)**: cada PR que lo toque sube `version` en
+`apps/crm-web/package.json` (parche para cambios normales: 1.0.0 → 1.0.1). `next.config.js` la
+inyecta como `NEXT_PUBLIC_APP_VERSION` y se ve en el menú lateral y el login; CI
+(`crm-web — versión aumentada`) rechaza el PR si no subió.
+
 Cuatro workflows independientes: `ci.yml` más `release-pos.yml` (tags `vX.Y.Z`),
 `release-waiter-apk.yml` (`waiter-vX.Y.Z`) y `release-pos-terminal.yml`. Los instaladores se
 compilan **en GitHub Actions**, no en local.

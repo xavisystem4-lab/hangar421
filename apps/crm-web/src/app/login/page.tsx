@@ -120,7 +120,7 @@ export default function LoginPage() {
           </button>
 
           <div className="h421-login-pie">
-            <span>v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0"}</span>
+            <span>v{process.env.NEXT_PUBLIC_APP_VERSION ?? ""}</span>
             <button type="button" onClick={() => window.location.reload()}>↻ Actualizar versión</button>
           </div>
         </form>

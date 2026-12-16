@@ -65,6 +65,34 @@ jobs:
       - run: npm run typecheck --workspace=apps/crm-web
       - run: npm run build --workspace=apps/crm-web
 
+  crm-web-version:
+    # Cada cambio al ERP sube su versión en apps/crm-web/package.json (la que se ve en el menú),
+    # para saber de un vistazo qué publicación está en vivo.
+    name: crm-web — versión aumentada
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Comparar con main
+        run: |
+          BASE=${{ github.event.pull_request.base.sha }}
+          if git diff --quiet "$BASE" HEAD -- apps/crm-web; then
+            echo "El PR no toca el ERP."; exit 0
+          fi
+          ANTES=$(git show "$BASE:apps/crm-web/package.json" | node -pe 'JSON.parse(require("fs").readFileSync(0)).version')
+          AHORA=$(node -p 'require("./apps/crm-web/package.json").version')
+          echo "Versión del ERP: $ANTES → $AHORA"
+          node -e '
+            const [a, b] = process.argv.slice(1).map((v) => v.split(".").map(Number));
+            const mayor = b[0] - a[0] || b[1] - a[1] || b[2] - a[2];
+            if (mayor <= 0) {
+              console.error("::error::Este PR cambia el ERP: sube la versión en apps/crm-web/package.json (por ejemplo, el último número).");
+              process.exit(1);
+            }
+          ' "$ANTES" "$AHORA"
+
   pos-desktop:
     name: pos-desktop — typecheck & renderer build
     runs-on: ubuntu-latest
