@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
+import { esEco, esVozDeLaPersona, pideContinuar } from "../lib/interrupcionVoz";
 import { usePathname, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { useAuthCrm } from "@/lib/authClient";
@@ -95,6 +96,12 @@ export function TheHang() {
   const mensajesRef = useRef<Mensaje[]>([]);
   const adjuntosRef = useRef<AdjuntoListo[]>([]);
   const ocupadoRef = useRef(false);
+  // Lectura en curso y su "vigilante": el micrófono abierto mientras habla, para que se calle
+  // en cuanto la persona le hable. tokenHabla invalida los avisos de lecturas canceladas.
+  const tokenHabla = useRef(0);
+  const lecturaRef = useRef<{ frases: string[]; actual: number; i: number; alTerminar?: () => void } | null>(null);
+  const pendienteRef = useRef<{ frases: string[]; i: number; alTerminar?: () => void } | null>(null);
+  const vigilanteRef = useRef<any>(null);
   useEffect(() => { mensajesRef.current = mensajes; }, [mensajes]);
   useEffect(() => { adjuntosRef.current = adjuntos; }, [adjuntos]);
   useEffect(() => { ocupadoRef.current = pensando || preparando; }, [pensando, preparando]);
@@ -136,7 +143,7 @@ export function TheHang() {
     listaRef.current?.scrollTo({ top: listaRef.current.scrollHeight, behavior: "smooth" });
   }, [mensajes, pensando]);
 
-  useEffect(() => () => { reconocimiento.current?.abort?.(); window.speechSynthesis?.cancel(); }, []);
+  useEffect(() => () => { reconocimiento.current?.abort?.(); vigilanteRef.current?.abort?.(); window.speechSynthesis?.cancel(); }, []);
 
   if (!permitido) return null;
 
@@ -222,7 +229,7 @@ export function TheHang() {
       });
       setMensajes((m) => [...m, { rol: "the-hang", texto: r.respuesta, acciones: r.acciones, tablas: r.tablas }]);
       if (r.acciones?.[0]) void llevarA(r.acciones[0].href);
-      if (modoVozRef.current) hablar(r.respuesta, -1, () => { if (modoVozRef.current && abiertoRef.current) escuchar(); });
+      if (modoVozRef.current) hablar(r.respuesta, -1, () => { if (modoVozRef.current && abiertoRef.current) escuchar(); }, true);
     } catch (e: any) {
       setMensajes((m) => [...m, { rol: "the-hang", texto: e?.message ?? "No pude responder. Intenta de nuevo.", error: true }]);
     } finally {
@@ -274,9 +281,10 @@ export function TheHang() {
    * lecturas largas a los ~15 s y una frase a la vez suena más fluida. El acuse y la respuesta
    * se encolan uno tras otro.
    */
-  function hablar(contenido: string, i = -1, alTerminar?: () => void) {
+  function hablar(contenido: string, i = -1, alTerminar?: () => void, interrumpible = false) {
     const s = window.speechSynthesis;
     if (!s) { alTerminar?.(); return; }
+    const token = ++tokenHabla.current;
     const limpio = contenido
       .replace(/\*\*/g, "")
       .replace(/^\s*[-•]\s+/gm, "")
@@ -287,6 +295,7 @@ export function TheHang() {
     const frases = limpio.match(/[^.!?¿¡]+[.!?]*|[¿¡][^?!]+[?!]/g)?.map((f) => f.trim()).filter(Boolean) ?? [limpio];
     const voz = elegirVoz();
     const natural = !!voz && /natural|online|neural/i.test(voz.name);
+    lecturaRef.current = { frases, actual: 0, i, alTerminar };
     frases.forEach((frase, k) => {
       const u = new SpeechSynthesisUtterance(frase);
       u.lang = voz?.lang ?? VOZ_IDIOMA;
@@ -295,16 +304,114 @@ export function TheHang() {
       // aguantan menos ajuste sin sonar raras.
       u.pitch = natural ? 1.15 : 1.25;
       u.rate = natural ? 1.08 : 1.12;
-      if (k === 0) u.onstart = () => setHablando(i);
-      if (k === frases.length - 1) u.onend = () => { setHablando(null); alTerminar?.(); };
+      u.onstart = () => {
+        if (token !== tokenHabla.current) return;
+        if (lecturaRef.current) lecturaRef.current.actual = k;
+        if (k === 0) setHablando(i);
+      };
+      if (k === frases.length - 1) u.onend = () => {
+        if (token !== tokenHabla.current) return;
+        setHablando(null);
+        lecturaRef.current = null;
+        detenerVigilante();
+        // Pausa corta: Chrome no deja abrir otro reconocimiento mientras cierra el vigilante.
+        if (alTerminar) setTimeout(alTerminar, 250);
+      };
       s.speak(u);
     });
+    if (interrumpible) vigilar(token, limpio);
+  }
+
+  /** Calla a The Hang y olvida lo que le faltaba decir. */
+  function callar() {
+    tokenHabla.current++;
+    window.speechSynthesis?.cancel();
+    lecturaRef.current = null;
+    pendienteRef.current = null;
+    detenerVigilante();
+    setHablando(null);
+  }
+  function detenerVigilante() {
+    const v = vigilanteRef.current;
+    vigilanteRef.current = null;
+    v?.abort?.();
+  }
+  /**
+   * Micrófono abierto mientras habla. Lo que suene a su propia voz (eco de las bocinas) no
+   * cuenta; en cuanto la persona dice algo, se calla y la escucha. Al terminar la frase: si pidió
+   * "continúa" retoma desde la frase donde se quedó; si no, lo toma como pregunta nueva.
+   */
+  function vigilar(token: number, hablado: string) {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR || !modoVozRef.current) return;
+    const rec = new SR();
+    rec.lang = VOZ_IDIOMA;
+    rec.interimResults = true;
+    rec.continuous = true;
+    let inicio = -1;
+    let listo = false;
+    const procesar = (dicho: string) => {
+      if (listo) return;
+      listo = true;
+      setEscuchando(false);
+      const pendiente = pendienteRef.current;
+      pendienteRef.current = null;
+      if (pideContinuar(dicho) && pendiente) {
+        setTexto("");
+        textoActual.current = "";
+        hablar(pendiente.frases.join(" "), pendiente.i, pendiente.alTerminar, true);
+      } else if (dicho.trim()) {
+        void enviar(dicho);
+      } else if (modoVozRef.current && abiertoRef.current) {
+        escuchar();
+      }
+    };
+    rec.onresult = (ev: any) => {
+      if (inicio < 0) {
+        for (let k = ev.resultIndex; k < ev.results.length; k++) {
+          if (esVozDeLaPersona(ev.results[k][0].transcript, hablado)) { inicio = k; break; }
+        }
+        if (inicio < 0) return;
+        // Se calla y guarda lo que le faltaba, desde la frase que estaba diciendo.
+        const lectura = lecturaRef.current;
+        pendienteRef.current = lectura ? { frases: lectura.frases.slice(lectura.actual), i: lectura.i, alTerminar: lectura.alTerminar } : null;
+        tokenHabla.current++;
+        window.speechSynthesis?.cancel();
+        lecturaRef.current = null;
+        setHablando(null);
+        setEscuchando(true);
+        textoAntesDeDictar.current = "";
+      }
+      let dicho = "";
+      for (let k = inicio; k < ev.results.length; k++) {
+        const t: string = ev.results[k][0].transcript;
+        // Un pedazo que se coló justo antes de callarse puede ser eco: se descarta.
+        if (k === inicio || !esEco(t, hablado)) dicho += t;
+      }
+      setTexto(dicho.trim());
+      if (ev.results[ev.results.length - 1].isFinal && dicho.trim()) {
+        vigilanteRef.current = null;
+        rec.stop();
+        procesar(dicho.trim());
+      }
+    };
+    rec.onerror = () => { /* no-speech / aborted: lo resuelve onend */ };
+    rec.onend = () => {
+      if (inicio >= 0) { procesar(textoActual.current); return; }
+      // Chrome corta el reconocimiento tras unos segundos; si sigue hablando, se vuelve a abrir.
+      if (vigilanteRef.current === rec) {
+        vigilanteRef.current = null;
+        if (token === tokenHabla.current && lecturaRef.current) vigilar(token, hablado);
+      }
+    };
+    vigilanteRef.current = rec;
+    try { rec.start(); } catch { vigilanteRef.current = null; }
   }
   function leerEnVoz(i: number, contenido: string) {
     const s = window.speechSynthesis;
     if (!s) return;
-    if (hablando === i) { s.cancel(); setHablando(null); return; }
-    s.cancel();
+    if (hablando === i) { callar(); return; }
+    callar();
     hablar(contenido, i);
   }
   function alternarModoVoz() {
@@ -312,9 +419,9 @@ export function TheHang() {
     setModoVoz(nuevo);
     modoVozRef.current = nuevo;
     try { localStorage.setItem(CLAVE_MODO_VOZ, nuevo ? "1" : "0"); } catch { /* sin almacenamiento */ }
-    window.speechSynthesis?.cancel();
+    callar();
     if (nuevo) {
-      hablar(`Listo${nombre ? `, ${nombre}` : ""}. Platícame, ¿qué necesitas?`, -1, () => { if (modoVozRef.current) escuchar(); });
+      hablar(`Listo${nombre ? `, ${nombre}` : ""}. Platícame, ¿qué necesitas? Si me hablas mientras te contesto, me callo y te escucho.`, -1, () => { if (modoVozRef.current) escuchar(); });
     } else {
       detenerDictado();
     }
@@ -364,7 +471,7 @@ export function TheHang() {
               <div className="h421-hang-nombre">The Hang</div>
               <div className="h421-hang-estado">
                 <i data-activo={activo !== false} />
-                {activo === false ? "Por activar" : pensando ? "Buscando…" : hablando !== null ? "Hablando…" : escuchando ? "Te escucho…" : modoVoz ? "Modo conversación" : "Asistente de HANGAR 421"}
+                {activo === false ? "Por activar" : pensando ? "Buscando…" : hablando !== null ? (modoVoz ? "Hablando… háblame para interrumpir" : "Hablando…") : escuchando ? "Te escucho…" : modoVoz ? "Modo conversación" : "Asistente de HANGAR 421"}
               </div>
             </div>
             <button className="h421-hang-modo-voz" data-activo={modoVoz} onClick={alternarModoVoz}
@@ -372,9 +479,9 @@ export function TheHang() {
               🎧 <span>{modoVoz ? "Conversando" : "Hablar"}</span>
             </button>
             {mensajes.length > 1 && (
-              <button className="h421-hang-icono" title="Nueva conversación" onClick={() => { window.speechSynthesis?.cancel(); setMensajes([]); }}>↺</button>
+              <button className="h421-hang-icono" title="Nueva conversación" onClick={() => { callar(); setMensajes([]); }}>↺</button>
             )}
-            <button className="h421-hang-icono" title="Cerrar" aria-label="Cerrar chat" onClick={() => { detenerDictado(); window.speechSynthesis?.cancel(); setAbierto(false); }}>×</button>
+            <button className="h421-hang-icono" title="Cerrar" aria-label="Cerrar chat" onClick={() => { detenerDictado(); callar(); setAbierto(false); }}>×</button>
           </header>
 
           <div className="h421-hang-mensajes" ref={listaRef}>
