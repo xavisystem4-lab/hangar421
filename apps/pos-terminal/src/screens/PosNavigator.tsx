@@ -1,4 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
+import { useNavidad } from "../store/navidadStore";
+import { Foquitos, GorroSanta, Nieve } from "../components/Navidad";
 import { ActivityIndicator, Alert, BackHandler, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { diasDeTurnoAbierto } from "@hangar421/shared";
 import { useAuthLocalStore } from "../store/authLocalStore";
@@ -78,6 +80,7 @@ export function PosNavigator() {
   const sync = useSyncStatusStore();
   const colores = usarColores();
   const estilos = useMemo(() => crearEstilos(colores), [colores]);
+  const navidad = useNavidad();
   const { exigir, modalPermiso, puede } = useExigirPermiso();
   // Las secciones de Admin se ocultan (no piden PIN): son navegación, no una acción puntual.
   const seccionesAdmin = SECCIONES_ADMIN.filter((s) => (s.permiso ? puede(s.permiso) || (!!s.tambien && puede(s.tambien)) : esRolAdmin(usuario?.rol)));
@@ -391,6 +394,7 @@ export function PosNavigator() {
       <View style={estilos.header}>
         <View style={{ flex: 1 }}>
           <Text style={estilos.headerTitulo} numberOfLines={1}>HANGAR 421 · {usuario?.nombre}</Text>
+          {navidad && <GorroSanta tam={22} style={{ left: -8, top: -9 }} />}
           {/* Selector de sucursal activa: siempre visible, y tocarlo lleva a cambiarla. Si la
               terminal no está enlazada lo dice, en vez de dejar el hueco en blanco. */}
           <TouchableOpacity onPress={tocarSucursal} accessibilityLabel="Opciones de sucursal">
@@ -421,6 +425,8 @@ export function PosNavigator() {
           </TouchableOpacity>
         </View>
       </View>
+      {/* Tema navideño: foquitos colgando bajo el encabezado (no ocupan espacio). */}
+      {navidad && <View style={{ height: 0, zIndex: 20, elevation: 20 }}><Foquitos style={{ top: -6 }} /></View>}
 
       {turnoPendiente && avisoOcultoDe !== turnoPendiente.turno.id && (
         <View style={estilos.avisoTurno} accessibilityRole="alert">
@@ -610,6 +616,8 @@ export function PosNavigator() {
           ))}
         </View>
       )}
+      {/* Nieve suave encima de todo; no recibe toques. */}
+      {navidad && <Nieve cantidad={14} suave />}
     </View>
   );
 }

@@ -1,5 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { ActivityIndicator, Linking, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useNavidadStore } from "../store/navidadStore";
+import { esTemporadaNavidad } from "../caja/navidad";
 import { APP_VERSION, buscarActualizacion, descargarApk, instalarApk, type InfoActualizacion } from "../updates";
 import { progresoDescarga } from "../releases";
 import { usarColores, useTemaStore } from "../store/temaStore";
@@ -19,6 +21,7 @@ type Estado = "buscando" | "disponible" | "al-dia" | "error";
 export function BarraActualizacion() {
   const colores = usarColores();
   const tema = useTemaStore();
+  const navidad = useNavidadStore();
   const estilos = useMemo(() => crearEstilos(colores), [colores]);
   const [estado, setEstado] = useState<Estado>("buscando");
   const [info, setInfo] = useState<InfoActualizacion | null>(null);
@@ -61,6 +64,16 @@ export function BarraActualizacion() {
           todas las pantallas — incluida la de login, que es la primera que ve un cajero.
           La preferencia es del dispositivo, no del usuario logeado (ver temaStore), así que
           sobrevive al cambio de turno. */}
+      {/* Tema navideño (1 dic – 6 ene): se puede apagar en esta tablet si estorba o va lenta. */}
+      {esTemporadaNavidad() && (
+        <TouchableOpacity
+          onPress={navidad.alternar}
+          style={[estilos.botonTema, navidad.apagado && { opacity: 0.45 }]}
+          accessibilityLabel={navidad.apagado ? "Encender el tema navideño" : "Apagar el tema navideño"}
+        >
+          <Text style={estilos.botonTemaTexto}>🎄</Text>
+        </TouchableOpacity>
+      )}
       <TouchableOpacity
         onPress={tema.alternar}
         style={estilos.botonTema}

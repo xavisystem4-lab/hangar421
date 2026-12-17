@@ -18,6 +18,8 @@ import { obtenerOCrearSucursalIdLocal } from "../db/dispositivoLocal";
 import { precioDeVenta } from "../caja/promocionVenta";
 import { coloresPorCategoria, conOpacidad } from "../caja/coloresCategoria";
 import { esOrigenOtro, MAX_DETALLE_ORIGEN, type Promocion } from "@hangar421/shared";
+import { useNavidad } from "../store/navidadStore";
+import { FranjaNavidad, NieveTarjeta, TrineoSanta } from "../components/Navidad";
 
 /** Catálogo + carrito — lee/escribe SQLite local, nunca la red. El catálogo de HANGAR 421 se
  *  siembra en la base local en el primer arranque (ver db/catalogoHangar.ts), así que la
@@ -42,6 +44,7 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
   }, [enEspera.length]);
   const colores = usarColores();
   const estilos = useMemo(() => crearEstilos(colores), [colores]);
+  const navidad = useNavidad();
   const [categorias, setCategorias] = useState<CategoriaLocal[]>([]);
   const [productos, setProductos] = useState<ProductoLocal[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<string | null>(null);
@@ -248,6 +251,7 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
                       style={[estilos.tarjetaProducto, { backgroundColor: fondo, borderColor: fondo }]}
                       onPress={() => tocarRef.current(p)}
                     >
+                      {navidad && <NieveTarjeta />}
                       <Text style={estilos.nombreProducto} numberOfLines={2}>{p.nombre}</Text>
                       {contexto && <Text style={estilos.contextoProducto} numberOfLines={1}>{contexto}</Text>}
                       {promo.promocionId && <Text style={estilos.etiquetaPromo} numberOfLines={1}>🏷 {promo.nombrePromocion}</Text>}
@@ -347,6 +351,14 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
       </ScrollView>
 
       <View style={estilos.carrito}>
+        {/* Tema navideño: franja roja/verde, regalitos y Santa pasando arriba del carrito. */}
+        {navidad && (
+          <>
+            <FranjaNavidad style={{ position: "absolute", left: 0, right: 0, top: -4 }} />
+            <Text style={estilos.regalitos}>🎁🎁</Text>
+            <TrineoSanta top={-44} ancho={120} duracion={16000} />
+          </>
+        )}
         {/* Pedidos en espera: un botón por cliente apartado. Tocarlo abre su pedido con los
             productos pendientes de cobrar; dejarlo presionado lo descarta. */}
         {enEspera.length > 0 && (
@@ -505,6 +517,7 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
           >
             {/* `adjustsFontSizeToFit` para que un total de cuatro cifras no parta el botón en
                 una tablet estrecha. */}
+            {navidad && <Text style={estilos.mono}>🎀</Text>}
             <Text style={estilos.botonCobrarTexto} numberOfLines={1} adjustsFontSizeToFit>
               Cobrar ${t.total.toFixed(2)}
             </Text>
@@ -625,6 +638,8 @@ function crearEstilos(colores: ReturnType<typeof usarColores>) {
       paddingHorizontal: 20, minHeight: 52, flexShrink: 1, minWidth: 170,
       alignItems: "center", justifyContent: "center",
     },
+    regalitos: { position: "absolute", right: 10, top: -24, fontSize: 18, zIndex: 9 },
+    mono: { position: "absolute", top: -13, alignSelf: "center", fontSize: 20 },
     botonCobrarTexto: { color: "#fff", fontWeight: "700", fontSize: 17 },
     botonApartar: { backgroundColor: colores.amber + "26", borderWidth: 1, borderColor: colores.amber, borderRadius: 12, paddingHorizontal: 14, minHeight: 52, alignItems: "center", justifyContent: "center" },
     botonApartarTexto: { color: colores.texto, fontWeight: "700", fontSize: 15 },

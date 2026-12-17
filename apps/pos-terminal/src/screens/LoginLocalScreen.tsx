@@ -7,6 +7,8 @@ import { abrirBaseDeDatos } from "../db/database";
 import { cambiarPinLocal, crearUsuarioLocal } from "../db/usuariosLocalesRepo";
 import { ModalAutorizacion } from "../components/ModalAutorizacion";
 import { SelectorSucursal } from "../components/SelectorSucursal";
+import { useNavidad } from "../store/navidadStore";
+import { FondoLoginNavidad, FranjaBaston, GorroSanta, SaludoNavidad } from "../components/Navidad";
 
 /** Login 100% offline — el PIN se valida contra pin_cache (ver authLocalStore), nunca contra la
  *  red. Si no hay ningún usuario local todavía (primera vez, o recién instalada), se ofrece un
@@ -16,6 +18,8 @@ export function LoginLocalScreen() {
   const { usuariosDisponibles, cargando, error, cargarUsuarios, entrar, eligiendoSucursal, elegirSucursal, salir } = useAuthLocalStore();
   const colores = usarColores();
   const estilos = useMemo(() => crearEstilos(colores), [colores]);
+  // Tema navideño (Galaviz 17/12): fondo con Santa, pinos y nieve; tarjeta con bastón y gorro.
+  const navidad = useNavidad();
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
   const [pin, setPin] = useState("");
   const [entrando, setEntrando] = useState(false);
@@ -101,10 +105,17 @@ export function LoginLocalScreen() {
   }
 
   return (
-    <ScrollView style={estilos.contenedor} contentContainerStyle={{ padding: 20, justifyContent: "center", flexGrow: 1 }}>
-      <View style={estilos.tarjeta}>
-        <Text style={estilos.titulo}>HANGAR 421</Text>
+    <View style={estilos.contenedor}>
+    {navidad && <FondoLoginNavidad />}
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, justifyContent: "center", flexGrow: 1, paddingTop: navidad ? 120 : 20, paddingBottom: navidad ? 150 : 20 }}>
+      <View style={[estilos.tarjeta, navidad && estilos.tarjetaNavidad]}>
+        {navidad && <FranjaBaston />}
+        <View style={{ alignSelf: "center" }}>
+          <Text style={[estilos.titulo, navidad && { marginTop: 8 }]}>HANGAR 421</Text>
+          {navidad && <GorroSanta tam={36} style={{ left: -10, top: -10 }} />}
+        </View>
         <Text style={estilos.subtitulo}>Punto de Venta</Text>
+        {navidad && <Text style={estilos.felices}>🎄 ¡Felices fiestas! 🎄</Text>}
 
         {usuariosDisponibles.length === 0 && !mostrarAlta && (
           <Text style={estilos.ayuda}>No hay ningún usuario dado de alta en este dispositivo todavía.</Text>
@@ -210,6 +221,8 @@ export function LoginLocalScreen() {
         )}
       </View>
     </ScrollView>
+    {navidad && <SaludoNavidad />}
+    </View>
   );
 }
 
@@ -217,6 +230,8 @@ function crearEstilos(colores: ReturnType<typeof usarColores>) {
   return StyleSheet.create({
     contenedor: { flex: 1, backgroundColor: colores.navy },
     tarjeta: { backgroundColor: colores.superficie, borderRadius: 20, padding: 28, width: "100%", maxWidth: 420, alignSelf: "center" },
+    tarjetaNavidad: { borderWidth: 3, borderColor: "rgba(244,196,48,0.6)", elevation: 12 },
+    felices: { textAlign: "center", color: "#C62828", fontWeight: "700", fontSize: 13, marginTop: -8, marginBottom: 12 },
     titulo: { fontSize: 26, fontWeight: "800", color: colores.navyTexto, textAlign: "center" },
     subtitulo: { textAlign: "center", color: colores.textoSecundario, marginBottom: 16 },
     ayuda: { textAlign: "center", color: colores.textoSecundario, fontSize: 13, marginVertical: 12 },
