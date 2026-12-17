@@ -20,3 +20,4 @@ export * from "./reportePeriodo";
 export * from "./compras";
 export * from "./permisosTerminal";
 export * from "./interrupcionVoz";
+export * from "./origenCliente";

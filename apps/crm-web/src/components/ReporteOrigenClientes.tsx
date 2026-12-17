@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useAuthCrm } from "@/lib/authClient";
 import { StatTile } from "@/components/StatTile";
@@ -17,7 +17,8 @@ interface Origen {
 
 interface Reporte {
   rango: { desde: string; hasta: string };
-  filas: { origen: string; ventas: number; total: number }[];
+  /** `detalles`: lo que escribieron en "Otro" (Galaviz 17/12). */
+  filas: { origen: string; ventas: number; total: number; detalles?: { detalle: string; ventas: number; total: number }[] }[];
   totalVentas: number;
   ventasConDato: number;
 }
@@ -115,17 +116,28 @@ export function ReporteOrigenClientes({ sucursalId, sucursalNombre, desde, hasta
               </thead>
               <tbody>
                 {datos.filas.map((f) => (
-                  <tr key={f.origen} style={{ borderBottom: "1px solid var(--h421-gray-200)", color: f.origen === "Sin dato" ? "var(--h421-gray-400)" : undefined }}>
-                    <td style={{ padding: 8 }}>{f.origen}</td>
-                    <td style={{ padding: 8, textAlign: "right" }}>{f.ventas}</td>
-                    <td style={{ padding: 8, textAlign: "right" }}>{f.origen === "Sin dato" ? "—" : pct(f.ventas)}</td>
-                    <td style={{ padding: 8, textAlign: "right" }}>{dinero(f.total)}</td>
-                  </tr>
+                  <Fragment key={f.origen}>
+                    <tr style={{ borderBottom: "1px solid var(--h421-gray-200)", color: f.origen === "Sin dato" ? "var(--h421-gray-400)" : undefined }}>
+                      <td style={{ padding: 8 }}>{f.origen}</td>
+                      <td style={{ padding: 8, textAlign: "right" }}>{f.ventas}</td>
+                      <td style={{ padding: 8, textAlign: "right" }}>{f.origen === "Sin dato" ? "—" : pct(f.ventas)}</td>
+                      <td style={{ padding: 8, textAlign: "right" }}>{dinero(f.total)}</td>
+                    </tr>
+                    {/* Lo que escribieron en "Otro", debajo de su fila. */}
+                    {(f.detalles ?? []).map((d) => (
+                      <tr key={`${f.origen}|${d.detalle}`} style={{ borderBottom: "1px solid var(--h421-gray-100)", fontSize: 13, color: "var(--h421-gray-500)" }}>
+                        <td style={{ padding: "5px 8px 5px 26px" }}>· {d.detalle}</td>
+                        <td style={{ padding: "5px 8px", textAlign: "right" }}>{d.ventas}</td>
+                        <td style={{ padding: "5px 8px", textAlign: "right" }} />
+                        <td style={{ padding: "5px 8px", textAlign: "right" }}>{dinero(d.total)}</td>
+                      </tr>
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
             <p style={{ fontSize: 12, color: "var(--h421-gray-400)", marginBottom: 0 }}>
-              "Sin dato": ventas de antes de activar la pregunta, pedidos de DiDi o ventas de una tablet sin actualizar.
+              Debajo de "Otro" sale lo que escribieron en la tablet. "Sin dato": ventas de antes de activar la pregunta, pedidos de DiDi o ventas de una tablet sin actualizar.
             </p>
           </>
         )}

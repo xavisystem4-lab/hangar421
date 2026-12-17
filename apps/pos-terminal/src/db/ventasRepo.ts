@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from "expo-sqlite";
-import { uuid7, round2, validarPagoSuficiente, agruparRecetas, consumoDeVenta, ajusteDeLeche, opcionesObligatoriasPorOmision, CanalOrigen, SyncEntidad, SyncOperacion, TipoPedido, type TotalesPedido } from "@hangar421/shared";
+import { uuid7, round2, validarPagoSuficiente, agruparRecetas, consumoDeVenta, ajusteDeLeche, opcionesObligatoriasPorOmision, CanalOrigen, SyncEntidad, SyncOperacion, TipoPedido, type TotalesPedido, esOrigenOtro, normalizarDetalleOrigen } from "@hangar421/shared";
 import { motivoDescuentoGeneral, motivoDescuentoProducto, totalesConDescuentos, type DescuentosVenta } from "../caja/descuentoVenta";
 import { registrarConsumoMonedero, revertirConsumoMonedero } from "./monederoRepo";
 import type { ItemCarrito } from "../store/carritoStore";
@@ -73,11 +73,13 @@ export async function confirmarVenta(
     /** Nombre del pedido para entregarlo (ticket + comanda). Opcional. */
     nombreCliente?: string | null;
     /** De dónde viene el cliente (solo en sucursales que lo preguntan). */
-    origenCliente?: { id: string; nombre: string } | null;
+    origenCliente?: { id: string; nombre: string; detalle?: string | null } | null;
   },
   opciones: OpcionesVenta = {},
 ): Promise<VentaConfirmada> {
   if (datos.items.length === 0) throw new Error("El carrito está vacío");
+  // "Otro" con campo abierto: solo se guarda si de verdad eligió Otro (Galaviz 17/12).
+  const detalleOrigen = datos.origenCliente && esOrigenOtro(datos.origenCliente.nombre) ? normalizarDetalleOrigen(datos.origenCliente.detalle) : null;
   if (opciones.descuentos && opciones.cortesia) throw new Error("Una venta no puede llevar descuento y cortesía a la vez");
   if (opciones.descuentos && datos.pagos.some((p) => p.metodo === "MONEDERO_EMPLEADO")) {
     throw new Error("Una venta con crédito de empleado no puede llevar descuento");
@@ -127,11 +129,11 @@ export async function confirmarVenta(
 
     await db.runAsync(
       `INSERT INTO ventas
-         (id, sucursal_id, folio_local, folio_dia, mesa_id, cliente_id, estado, subtotal, descuento_monto, impuestos, total, canal_origen, turno_id, usuario_id, notas, created_at, updated_at, idempotency_key, nombre_cliente, plataforma, origen_cliente_id, origen_cliente)
-       VALUES (?, ?, ?, ?, NULL, NULL, 'COBRADA', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, sucursal_id, folio_local, folio_dia, mesa_id, cliente_id, estado, subtotal, descuento_monto, impuestos, total, canal_origen, turno_id, usuario_id, notas, created_at, updated_at, idempotency_key, nombre_cliente, plataforma, origen_cliente_id, origen_cliente, origen_cliente_detalle)
+       VALUES (?, ?, ?, ?, NULL, NULL, 'COBRADA', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ventaId, sucursalId, folioLocal, folioDia, totales.subtotal, totales.descuentoTotal, totales.impuesto, totales.total,
       canalOrigen, datos.turnoId, datos.usuarioId, opciones.notas ?? null, ahora, ahora, idempotencyKeyVenta, nombreCliente, opciones.plataforma ?? null,
-      datos.origenCliente?.id ?? null, datos.origenCliente?.nombre ?? null,
+      datos.origenCliente?.id ?? null, datos.origenCliente?.nombre ?? null, detalleOrigen,
     );
 
     const itemsPayload: {
@@ -259,6 +261,7 @@ export async function confirmarVenta(
         // De dónde viene el cliente (Benito Juárez): el ERP lo cuenta en su reporte.
         origenClienteId: datos.origenCliente?.id,
         origenClienteNombre: datos.origenCliente?.nombre,
+        origenClienteDetalle: detalleOrigen ?? undefined,
         items: itemsPayload,
         enviarInmediato: true,
       },

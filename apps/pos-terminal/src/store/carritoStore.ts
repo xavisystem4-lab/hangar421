@@ -38,8 +38,10 @@ interface CarritoState {
   nombrePreguntado: boolean;
   fijarNombreCliente: (nombre: string | null) => void;
   /** De dónde viene el cliente (solo en sucursales que lo preguntan, ver origenesClienteRepo). */
-  origenCliente: { id: string; nombre: string } | null;
-  fijarOrigenCliente: (origen: { id: string; nombre: string } | null) => void;
+  /** `detalle`: lo que escribió el cajero cuando el cliente eligió "Otro" (Galaviz 17/12). */
+  origenCliente: { id: string; nombre: string; detalle?: string | null } | null;
+  fijarOrigenCliente: (origen: { id: string; nombre: string; detalle?: string | null } | null) => void;
+  fijarDetalleOrigen: (detalle: string) => void;
   marcarNombrePreguntado: () => void;
   /** Pedido de DiDi (lista "en preparación") que se está cobrando con este carrito: al confirmar
    *  la venta se marca como cobrado. null = venta normal. */
@@ -72,6 +74,7 @@ export const useCarritoStore = create<CarritoState>((set, get) => ({
   nombrePreguntado: false,
   origenCliente: null,
   fijarOrigenCliente: (origen) => set({ origenCliente: origen }),
+  fijarDetalleOrigen: (detalle) => set((s) => (s.origenCliente ? { origenCliente: { ...s.origenCliente, detalle } } : {})),
   pedidoDidiId: null,
 
   cargarPedidoDidi: (pedidoDidiId, nombre, items) =>

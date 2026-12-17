@@ -846,6 +846,14 @@ export const MIGRACIONES: Migracion[] = [
       `);
     },
   },
+  {
+    version: 28,
+    nombre: "origen_cliente_detalle",
+    up: async (db) => {
+      // "Otro" con campo abierto (Galaviz 17/12): lo que escribe el cajero de dónde viene.
+      await db.execAsync(`ALTER TABLE ventas ADD COLUMN origen_cliente_detalle TEXT;`);
+    },
+  },
 ];
 
 /** Corre, en orden, toda migración con `version` mayor a la ya aplicada — cada una dentro de su

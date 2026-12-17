@@ -81,6 +81,8 @@ export class CrearPedidoDto {
   @ApiPropertyOptional() @IsOptional() @IsString() origenClienteId?: string;
   /** Nombre del lugar tal como lo vio la tablet; respaldo si el id ya no es de esta sucursal. */
   @ApiPropertyOptional() @IsOptional() @IsString() origenClienteNombre?: string;
+  /** Texto libre cuando el origen es "Otro" (ver @hangar421/shared origenCliente). */
+  @ApiPropertyOptional() @IsOptional() @IsString() origenClienteDetalle?: string;
   /** true si se crea y se envía a cocina en un solo paso (p.ej. al llegar de la cola offline). */
   @ApiPropertyOptional() @IsOptional() enviarInmediato?: boolean;
   @ApiProperty({ type: [ItemPedidoDto] })

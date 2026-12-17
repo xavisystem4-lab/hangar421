@@ -69,7 +69,7 @@ export class OrigenesClienteService {
     const desde = filtro.desde ?? hoyEnZona(zona);
     const hasta = filtro.hasta ?? desde;
     const grupos = await this.prisma.pedido.groupBy({
-      by: ["origenClienteNombre"],
+      by: ["origenClienteNombre", "origenClienteDetalle"],
       where: {
         sucursalId: filtro.sucursalId,
         estado: EstadoPedido.COBRADO,
@@ -78,8 +78,20 @@ export class OrigenesClienteService {
       _count: { _all: true },
       _sum: { total: true },
     });
-    const filas = grupos
-      .map((g) => ({ origen: g.origenClienteNombre ?? "Sin dato", ventas: g._count._all, total: Number(g._sum.total ?? 0) }))
+    // Una fila por lugar; lo escrito en "Otro" va como desglose dentro de su fila.
+    const porOrigen = new Map<string, { origen: string; ventas: number; total: number; detalles: { detalle: string; ventas: number; total: number }[] }>();
+    for (const g of grupos) {
+      const origen = g.origenClienteNombre ?? "Sin dato";
+      const f = porOrigen.get(origen) ?? { origen, ventas: 0, total: 0, detalles: [] };
+      const ventas = g._count._all;
+      const total = Number(g._sum.total ?? 0);
+      f.ventas += ventas;
+      f.total = Math.round((f.total + total) * 100) / 100;
+      if (g.origenClienteDetalle) f.detalles.push({ detalle: g.origenClienteDetalle, ventas, total });
+      porOrigen.set(origen, f);
+    }
+    const filas = [...porOrigen.values()]
+      .map((f) => ({ ...f, detalles: f.detalles.sort((a, b) => b.ventas - a.ventas) }))
       .sort((a, b) => (a.origen === "Sin dato" ? 1 : b.origen === "Sin dato" ? -1 : b.ventas - a.ventas));
     const conDato = filas.filter((f) => f.origen !== "Sin dato");
     return {

@@ -243,8 +243,8 @@ describe("confirmarVenta — origen del cliente", () => {
       origenCliente: { id: "o-gym", nombre: "Gimnasio" },
     });
     const insert = de("INSERT INTO ventas")[0];
-    expect(insert.sql).toContain("origen_cliente_id, origen_cliente");
-    expect(insert.params.slice(-2)).toEqual(["o-gym", "Gimnasio"]);
+    expect(insert.sql).toContain("origen_cliente_id, origen_cliente, origen_cliente_detalle");
+    expect(insert.params.slice(-3)).toEqual(["o-gym", "Gimnasio", null]);
     const pedido = encolados.find((e) => e.entidad === "PEDIDO").payload;
     expect(pedido).toEqual(expect.objectContaining({ origenClienteId: "o-gym", origenClienteNombre: "Gimnasio" }));
   });
@@ -252,7 +252,29 @@ describe("confirmarVenta — origen del cliente", () => {
   it("sin lugar (Mecánicos) la venta queda igual que antes", async () => {
     const { db, de } = baseFalsa();
     await confirmarVenta(db, { items: ITEMS, pagos: [{ metodo: "EFECTIVO", monto: 250 }], totales: TOTALES, turnoId: "t-1", usuarioId: "u-1" });
-    expect(de("INSERT INTO ventas")[0].params.slice(-2)).toEqual([null, null]);
+    expect(de("INSERT INTO ventas")[0].params.slice(-3)).toEqual([null, null, null]);
     expect(encolados.find((e) => e.entidad === "PEDIDO").payload.origenClienteId).toBeUndefined();
+  });
+
+  // Galaviz (17/12): en "Otro" escriben de dónde viene; viaja aparte para no partir el reporte.
+  it("con 'Otro' guarda y manda lo que escribieron", async () => {
+    const { db, de } = baseFalsa();
+    await confirmarVenta(db, {
+      items: ITEMS, pagos: [{ metodo: "EFECTIVO", monto: 250 }], totales: TOTALES, turnoId: "t-1", usuarioId: "u-1",
+      origenCliente: { id: "o-otro", nombre: "Otro", detalle: "  Calexico  " },
+    });
+    expect(de("INSERT INTO ventas")[0].params.slice(-3)).toEqual(["o-otro", "Otro", "Calexico"]);
+    const pedido = encolados.find((e) => e.entidad === "PEDIDO").payload;
+    expect(pedido).toEqual(expect.objectContaining({ origenClienteNombre: "Otro", origenClienteDetalle: "Calexico" }));
+  });
+
+  it("si cambió de 'Otro' a otro lugar, no manda lo que había escrito", async () => {
+    const { db, de } = baseFalsa();
+    await confirmarVenta(db, {
+      items: ITEMS, pagos: [{ metodo: "EFECTIVO", monto: 250 }], totales: TOTALES, turnoId: "t-1", usuarioId: "u-1",
+      origenCliente: { id: "o-gym", nombre: "Gimnasio", detalle: "Calexico" },
+    });
+    expect(de("INSERT INTO ventas")[0].params.slice(-1)).toEqual([null]);
+    expect(encolados.find((e) => e.entidad === "PEDIDO").payload.origenClienteDetalle).toBeUndefined();
   });
 });
