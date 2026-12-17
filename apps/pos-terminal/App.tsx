@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, SafeAreaView, StatusBar, Text, View } from "react-native";
 import { useTemaStore, usarColores } from "./src/store/temaStore";
+import { useNavidadStore } from "./src/store/navidadStore";
 import { useAuthLocalStore } from "./src/store/authLocalStore";
 import { abrirBaseDeDatos } from "./src/db/database";
 import { primerArranqueCompletado } from "./src/db/configFiscalRepo";
@@ -25,6 +26,7 @@ export default function App() {
 
   useEffect(() => {
     tema.cargar();
+    useNavidadStore.getState().cargar();
   }, []);
 
   useEffect(() => {
