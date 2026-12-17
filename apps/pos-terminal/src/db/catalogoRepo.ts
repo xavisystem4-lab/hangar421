@@ -34,8 +34,17 @@ export interface ModificadorLocal {
   opciones: OpcionModificadorLocal[];
 }
 
+/** Categorías activas MÁS las que tengan algún producto a la venta, aunque su fila haya quedado
+ *  apagada en esta tablet. Flor (Benito, 17/12): Bebidas calientes/frías, Postres y Merch salían
+ *  sin botón, sin color y al final de "Todas" aunque en el ERP estaban bien: sus productos
+ *  estaban a la venta pero la categoría local estaba en activo = 0. Un producto que se vende
+ *  siempre debe tener su categoría, su color y su orden. */
 export async function listarCategorias(db: SQLiteDatabase): Promise<CategoriaLocal[]> {
-  const filas = await db.getAllAsync<any>("SELECT id, nombre, orden FROM categorias_producto WHERE activo = 1 ORDER BY orden, nombre");
+  const filas = await db.getAllAsync<any>(
+    `SELECT id, nombre, orden FROM categorias_producto
+     WHERE activo = 1 OR id IN (SELECT categoria_id FROM productos WHERE activo = 1 AND categoria_id IS NOT NULL)
+     ORDER BY orden, nombre`,
+  );
   return filas.map((f) => ({ id: f.id, nombre: f.nombre, orden: f.orden }));
 }
 
