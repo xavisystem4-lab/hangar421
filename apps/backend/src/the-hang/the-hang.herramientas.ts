@@ -168,8 +168,11 @@ export function tablaDeResultado(nombre: string, r: any): TablaChat | null {
       return {
         titulo: `Origen de clientes · ${r.sucursal} · ${periodo}`,
         columnas: r.porSucursal ? ["Origen", "Sucursal", "Ventas", "%", "Importe"] : ["Origen", "Ventas", "%", "Importe"],
-        ...recorta(((r.origenes ?? []) as any[]).map((f) =>
-          r.porSucursal ? [f.origen, f.sucursal, f.ventas, `${f.porcentaje}%`, pesos(f.importe)] : [f.origen, f.ventas, `${f.porcentaje}%`, pesos(f.importe)])),
+        ...recorta(((r.origenes ?? []) as any[]).flatMap((f) => [
+          r.porSucursal ? [f.origen, f.sucursal, f.ventas, `${f.porcentaje}%`, pesos(f.importe)] : [f.origen, f.ventas, `${f.porcentaje}%`, pesos(f.importe)],
+          // Debajo de "Otro", lo que escribieron (sin % ni importe propio).
+          ...((f.detalles ?? []) as any[]).map((d) => (r.porSucursal ? [`   · ${d.detalle}`, "", d.ventas, "", ""] : [`   · ${d.detalle}`, d.ventas, "", ""])),
+        ])),
       };
     default:
       return null;
@@ -182,15 +185,21 @@ export function tablaDeResultado(nombre: string, r: any): TablaChat | null {
  * Con varias sucursales, cada fila es origen + sucursal.
  */
 export function agruparOrigenes(
-  grupos: { sucursal: string; origen: string | null; ventas: number; importe: number }[],
+  grupos: { sucursal: string; origen: string | null; detalle?: string | null; ventas: number; importe: number }[],
   porSucursal: boolean,
 ) {
-  const mapa = new Map<string, { origen: string; sucursal: string; ventas: number; importe: number }>();
+  const mapa = new Map<string, { origen: string; sucursal: string; ventas: number; importe: number; detalles: { detalle: string; ventas: number }[] }>();
   for (const g of grupos) {
     const origen = g.origen?.trim() || "Sin dato";
     const clave = porSucursal ? `${origen}|${g.sucursal}` : origen;
-    const f = mapa.get(clave) ?? { origen, sucursal: g.sucursal, ventas: 0, importe: 0 };
+    const f = mapa.get(clave) ?? { origen, sucursal: g.sucursal, ventas: 0, importe: 0, detalles: [] };
     f.ventas += g.ventas;
+    // Lo que escribieron en "Otro": se suma por texto (sin importar mayúsculas).
+    const det = g.detalle?.trim();
+    if (det) {
+      const d = f.detalles.find((x) => x.detalle.toLowerCase() === det.toLowerCase());
+      if (d) d.ventas += g.ventas; else f.detalles.push({ detalle: det, ventas: g.ventas });
+    }
     f.importe = Math.round((f.importe + g.importe) * 100) / 100;
     mapa.set(clave, f);
   }
@@ -198,7 +207,7 @@ export function agruparOrigenes(
   const conDato = filas.filter((f) => f.origen !== "Sin dato").reduce((a, f) => a + f.ventas, 0);
   const sinDato = filas.filter((f) => f.origen === "Sin dato").reduce((a, f) => a + f.ventas, 0);
   const origenes = filas
-    .map((f) => ({ ...f, porcentaje: f.origen === "Sin dato" || !conDato ? 0 : Math.round((f.ventas / conDato) * 1000) / 10 }))
+    .map((f) => ({ ...f, detalles: f.detalles.sort((a, b) => b.ventas - a.ventas), porcentaje: f.origen === "Sin dato" || !conDato ? 0 : Math.round((f.ventas / conDato) * 1000) / 10 }))
     .sort((a, b) => (a.origen === "Sin dato" ? 1 : b.origen === "Sin dato" ? -1 : b.ventas - a.ventas));
   return { origenes, ventasConDato: conDato, ventasSinDato: sinDato, totalVentas: conDato + sinDato };
 }

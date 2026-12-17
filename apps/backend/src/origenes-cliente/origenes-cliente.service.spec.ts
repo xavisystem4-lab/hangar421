@@ -53,4 +53,17 @@ describe("OrigenesClienteService", () => {
     expect(r.totalVentas).toBe(15);
     expect(r.ventasConDato).toBe(10);
   });
+
+  it("junta 'Otro' en una sola fila con lo que escribieron como desglose", async () => {
+    const { service, prisma } = crear();
+    prisma.pedido.groupBy.mockResolvedValueOnce([
+      { origenClienteNombre: "Otro", origenClienteDetalle: "San Luis", _count: { _all: 1 }, _sum: { total: 80 } },
+      { origenClienteNombre: "Otro", origenClienteDetalle: "Calexico", _count: { _all: 2 }, _sum: { total: 150 } },
+      { origenClienteNombre: "Otro", origenClienteDetalle: null, _count: { _all: 1 }, _sum: { total: 50 } },
+      { origenClienteNombre: "Hotel", origenClienteDetalle: null, _count: { _all: 2 }, _sum: { total: 200 } },
+    ]);
+    const r = await service.reporte({ sucursalId: "bj", desde: "2026-12-17", hasta: "2026-12-17" }, admin);
+    expect(r.filas[0]).toEqual({ origen: "Otro", ventas: 4, total: 280, detalles: [{ detalle: "Calexico", ventas: 2, total: 150 }, { detalle: "San Luis", ventas: 1, total: 80 }] });
+    expect(prisma.pedido.groupBy.mock.calls.at(-1)[0].by).toEqual(["origenClienteNombre", "origenClienteDetalle"]);
+  });
 });

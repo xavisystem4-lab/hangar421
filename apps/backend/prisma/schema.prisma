@@ -721,6 +721,8 @@ model Pedido {
   /// (ver OrigenCliente). `origenClienteNombre` congela el nombre con que se vendió.
   origenClienteId     String?
   origenClienteNombre String?
+  /// Lo que escribió el cajero cuando el cliente eligió "Otro" (p. ej. "Calexico").
+  origenClienteDetalle String?
   estado              EstadoPedido @default(ABIERTO)
   notasGenerales      String?
   subtotal            Decimal      @default(0) @db.Decimal(10, 2)

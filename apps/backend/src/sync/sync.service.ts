@@ -261,6 +261,7 @@ export class SyncService {
             // De dónde viene el cliente (solo las sucursales que lo preguntan, ver OrigenCliente).
             origenClienteId: p.origenClienteId,
             origenClienteNombre: p.origenClienteNombre,
+            origenClienteDetalle: p.origenClienteDetalle,
             items: p.items,
             // Se perdía este campo al reconstruir el pedido desde la cola offline (outbox), así
             // que un pedido que se cae por corte de red y se reintenta luego por /sync/push

@@ -17,7 +17,7 @@ import { listarPromociones } from "../db/promocionesRepo";
 import { obtenerOCrearSucursalIdLocal } from "../db/dispositivoLocal";
 import { precioDeVenta } from "../caja/promocionVenta";
 import { coloresPorCategoria, conOpacidad } from "../caja/coloresCategoria";
-import type { Promocion } from "@hangar421/shared";
+import { esOrigenOtro, MAX_DETALLE_ORIGEN, type Promocion } from "@hangar421/shared";
 
 /** Catálogo + carrito — lee/escribe SQLite local, nunca la red. El catálogo de HANGAR 421 se
  *  siembra en la base local en el primer arranque (ver db/catalogoHangar.ts), así que la
@@ -25,7 +25,7 @@ import type { Promocion } from "@hangar421/shared";
  *  se puede editar desde Admin → Catálogo, y si se enlaza el ERP el catálogo real lo reemplaza
  *  (ver catalogoSyncRepo.upsertCatalogo). */
 export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () => void; categoriaSugerida?: string | null }) {
-  const { items, agregarItem, quitarItem, editarItem, cambiarCantidad, totales, nombreCliente, nombrePreguntado, fijarNombreCliente, marcarNombrePreguntado, origenCliente, fijarOrigenCliente, enEspera, ponerEnEspera, retomarEspera, descartarEspera } = useCarritoStore();
+  const { items, agregarItem, quitarItem, editarItem, cambiarCantidad, totales, nombreCliente, nombrePreguntado, fijarNombreCliente, marcarNombrePreguntado, origenCliente, fijarOrigenCliente, fijarDetalleOrigen, enEspera, ponerEnEspera, retomarEspera, descartarEspera } = useCarritoStore();
   /** "¿De dónde viene el cliente?" de esta sucursal (vacío = no se pregunta, p. ej. Mecánicos). */
   const [origenes, setOrigenes] = useState<OrigenCliente[]>([]);
   /** Se intentó cobrar sin elegir de dónde viene: se resalta la pregunta. */
@@ -133,7 +133,10 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
     if (items.length > 1) return;
     abrirBaseDeDatos().then(listarOrigenesCliente).then(setOrigenes).catch(() => {});
   }, [items.length]);
-  useEffect(() => { if (origenCliente) setFaltaOrigen(false); }, [origenCliente]);
+  // "Otro": además del lugar hay que escribir de dónde viene (Galaviz 17/12).
+  const esOtro = !!origenCliente && esOrigenOtro(origenCliente.nombre);
+  const origenCompleto = !!origenCliente && (!esOtro || !!origenCliente.detalle?.trim());
+  useEffect(() => { if (origenCompleto) setFaltaOrigen(false); }, [origenCompleto]);
 
   /** En las sucursales que lo preguntan (Benito Juárez) no se cobra sin saber de dónde viene el
    *  cliente; un pedido de DiDi no lo lleva. Se relee la lista por si llegó después de abrir. */
@@ -143,6 +146,11 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
     if (lista.length > 0 && !pedidoDidi && !origenCliente) {
       setFaltaOrigen(true);
       Alert.alert("¿De dónde viene el cliente?", "Elige una opción debajo del nombre del pedido para poder cobrar.");
+      return;
+    }
+    if (lista.length > 0 && !pedidoDidi && !origenCompleto) {
+      setFaltaOrigen(true);
+      Alert.alert("¿De dónde viene el cliente?", "Eligió \"Otro\": escribe de dónde viene para poder cobrar.");
       return;
     }
     onCobrar();
@@ -384,7 +392,7 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
         {!pedidoDidi && origenes.length > 0 && items.length > 0 && (
           <View style={[estilos.filaOrigen, faltaOrigen && { borderColor: colores.red }]}>
             <Text style={{ color: faltaOrigen ? colores.red : colores.textoSecundario, fontSize: 12, fontWeight: "700", marginBottom: 6 }}>
-              📍 ¿De dónde viene el cliente?{origenCliente ? "" : " (obligatorio)"}
+              📍 ¿De dónde viene el cliente?{origenCompleto ? "" : " (obligatorio)"}
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {origenes.map((o) => {
@@ -392,7 +400,7 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
                 return (
                   <TouchableOpacity
                     key={o.id}
-                    onPress={() => fijarOrigenCliente(elegido ? null : { id: o.id, nombre: o.nombre })}
+                    onPress={() => fijarOrigenCliente(elegido ? null : { id: o.id, nombre: o.nombre, detalle: null })}
                     style={[estilos.chipOrigen, elegido && { backgroundColor: colores.navy, borderColor: colores.navy }]}
                     accessibilityLabel={`El cliente viene de ${o.nombre}`}
                     accessibilityState={{ selected: elegido }}
@@ -402,6 +410,20 @@ export function PosVentaScreen({ onCobrar, categoriaSugerida }: { onCobrar: () =
                 );
               })}
             </ScrollView>
+            {esOtro && (
+              <TextInput
+                value={origenCliente?.detalle ?? ""}
+                onChangeText={fijarDetalleOrigen}
+                placeholder="¿De dónde viene? Escríbelo (p. ej. Calexico, la UABC…)"
+                placeholderTextColor={colores.textoSecundario}
+                maxLength={MAX_DETALLE_ORIGEN}
+                autoFocus
+                autoCapitalize="sentences"
+                returnKeyType="done"
+                accessibilityLabel="De dónde viene el cliente, escrito a mano"
+                style={[estilos.inputOrigen, { color: colores.texto, borderColor: faltaOrigen && !origenCompleto ? colores.red : colores.borde }]}
+              />
+            )}
           </View>
         )}
         <ScrollView style={{ maxHeight: 160 }}>
@@ -595,6 +617,7 @@ function crearEstilos(colores: ReturnType<typeof usarColores>) {
     totalImporte: { fontSize: 19, fontWeight: "800", color: colores.navyTexto },
     // 52 de alto es el mínimo cómodo para el pulgar en una tablet de mostrador; se mantiene
     // aunque la barra sea ahora más baja en total.
+    inputOrigen: { marginTop: 8, minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 15, backgroundColor: colores.superficie },
     filaOrigen: { borderWidth: 1, borderColor: colores.borde, borderRadius: 10, padding: 8, marginBottom: 6 },
     chipOrigen: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colores.borde, alignItems: "center", justifyContent: "center", backgroundColor: colores.superficie },
     botonCobrar: {

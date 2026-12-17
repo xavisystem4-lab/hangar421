@@ -18,8 +18,7 @@ import {
   ajusteDeLeche,
   lechePorOmision,
   opcionesObligatoriasPorOmision,
-  validarPagoSuficiente,
-} from "@hangar421/shared";
+  validarPagoSuficiente, normalizarDetalleOrigen } from "@hangar421/shared";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -255,14 +254,17 @@ export class PedidosService {
    * De dónde viene el cliente (Benito Juárez: gimnasio, hotel…). Si el lugar no es de esa sucursal
    * o ya no existe, se guarda solo el nombre que mandó la tablet: la venta nunca se rechaza por esto.
    */
-  private async origenDelPedido(sucursalId: string, origenClienteId?: string | null, nombre?: string | null) {
+  private async origenDelPedido(sucursalId: string, origenClienteId?: string | null, nombre?: string | null, detalle?: string | null) {
     if (!origenClienteId && !nombre) return {};
+    // Lo escrito en "Otro" (Galaviz 17/12) se guarda aparte para no partir el reporte.
+    const extra = normalizarDetalleOrigen(detalle);
+    const conDetalle = extra ? { origenClienteDetalle: extra } : {};
     const origen = origenClienteId
       ? await this.prisma.origenCliente.findUnique({ where: { id: origenClienteId }, select: { id: true, sucursalId: true, nombre: true } })
       : null;
-    if (origen && origen.sucursalId === sucursalId) return { origenClienteId: origen.id, origenClienteNombre: origen.nombre };
+    if (origen && origen.sucursalId === sucursalId) return { origenClienteId: origen.id, origenClienteNombre: origen.nombre, ...conDetalle };
     const texto = nombre ? String(nombre).trim().slice(0, 40) : "";
-    return texto ? { origenClienteNombre: texto } : {};
+    return texto ? { origenClienteNombre: texto, ...conDetalle } : {};
   }
 
   private async zonaHoraria(sucursalId: string | undefined, empresaId: string): Promise<string> {
@@ -375,7 +377,7 @@ export class PedidosService {
           turnoId: turnoId ?? null,
           canalOrigen: dto.canalOrigen,
           notasGenerales: dto.notasGenerales,
-          ...(await this.origenDelPedido(dto.sucursalId, dto.origenClienteId, dto.origenClienteNombre)),
+          ...(await this.origenDelPedido(dto.sucursalId, dto.origenClienteId, dto.origenClienteNombre, dto.origenClienteDetalle)),
           idempotencyKey: dto.idempotencyKey,
           subtotal,
           impuesto,

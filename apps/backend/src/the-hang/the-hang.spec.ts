@@ -44,6 +44,20 @@ describe("The Hang — origen de clientes", () => {
     expect(r).toMatchObject({ ventasConDato: 160, ventasSinDato: 50, totalVentas: 210 });
   });
 
+  it("debajo de 'Otro' junta lo que escribieron a mano, sin importar mayúsculas", () => {
+    const r = agruparOrigenes([
+      { sucursal: "Benito Juárez", origen: "Otro", detalle: "Calexico", ventas: 3, importe: 210 },
+      { sucursal: "Benito Juárez", origen: "Otro", detalle: "calexico", ventas: 2, importe: 140 },
+      { sucursal: "Benito Juárez", origen: "Otro", detalle: "San Luis", ventas: 1, importe: 70 },
+      { sucursal: "Benito Juárez", origen: "Gimnasio", ventas: 4, importe: 280 },
+    ], false);
+    const otro = r.origenes.find((f) => f.origen === "Otro")!;
+    expect(otro.ventas).toBe(6);
+    expect(otro.detalles).toEqual([{ detalle: "Calexico", ventas: 5 }, { detalle: "San Luis", ventas: 1 }]);
+    const t = tablaDeResultado("origen_clientes", { sucursal: "Benito Juárez", desde: "2026-12-17", hasta: "2026-12-17", porSucursal: false, ...r });
+    expect(t?.filas.slice(0, 3)).toEqual([["Otro", 6, "60%", "$420.00"], ["   · Calexico", 5, "", ""], ["   · San Luis", 1, "", ""]]);
+  });
+
   it("con todas las sucursales separa cada origen por sucursal, y arma tabla y botón", () => {
     const r = agruparOrigenes([
       { sucursal: "Benito Juárez", origen: "Oficinas", ventas: 30, importe: 2100 },
