@@ -1,4 +1,4 @@
-import { accionDeHerramienta, coincide, resolverSucursal } from "./the-hang.herramientas";
+import { accionDeHerramienta, agruparOrigenes, coincide, resolverSucursal, tablaDeResultado } from "./the-hang.herramientas";
 import { TheHangService, bloquesDeAdjuntos } from "./the-hang.service";
 
 const SUCS = [{ id: "b", nombre: "Benito Juárez" }, { id: "m", nombre: "Mecánicos" }];
@@ -29,6 +29,31 @@ describe("The Hang — utilidades", () => {
     expect(accionDeHerramienta("consumo_insumos", { desde: "2026-11-01", hasta: "2026-11-30" }))
       .toEqual({ etiqueta: "Abrir consumo de insumos", href: "/reportes?vista=consumo&desde=2026-11-01&hasta=2026-11-30" });
     expect(accionDeHerramienta("ventas_por_producto", { desde: "mal" })?.href).toBe("/reportes?vista=productos");
+  });
+});
+
+describe("The Hang — origen de clientes", () => {
+  it("agrupa por origen, calcula el porcentaje sin contar 'Sin dato' y lo deja al final", () => {
+    const r = agruparOrigenes([
+      { sucursal: "Benito Juárez", origen: "Oficinas", ventas: 30, importe: 2100 },
+      { sucursal: "Benito Juárez", origen: null, ventas: 50, importe: 3000 },
+      { sucursal: "Mecánicos", origen: "Oficinas", ventas: 10, importe: 700 },
+      { sucursal: "Mecánicos", origen: "UABC", ventas: 120, importe: 8400 },
+    ], false);
+    expect(r.origenes.map((f) => [f.origen, f.ventas, f.porcentaje])).toEqual([["UABC", 120, 75], ["Oficinas", 40, 25], ["Sin dato", 50, 0]]);
+    expect(r).toMatchObject({ ventasConDato: 160, ventasSinDato: 50, totalVentas: 210 });
+  });
+
+  it("con todas las sucursales separa cada origen por sucursal, y arma tabla y botón", () => {
+    const r = agruparOrigenes([
+      { sucursal: "Benito Juárez", origen: "Oficinas", ventas: 30, importe: 2100 },
+      { sucursal: "Mecánicos", origen: "Oficinas", ventas: 10, importe: 700 },
+    ], true);
+    expect(r.origenes.map((f) => [f.origen, f.sucursal, f.porcentaje])).toEqual([["Oficinas", "Benito Juárez", 75], ["Oficinas", "Mecánicos", 25]]);
+    const t = tablaDeResultado("origen_clientes", { sucursal: "Todas las sucursales", desde: "2026-12-01", hasta: "2026-12-16", porSucursal: true, ...r });
+    expect(t?.columnas).toEqual(["Origen", "Sucursal", "Ventas", "%", "Importe"]);
+    expect(t?.filas[0]).toEqual(["Oficinas", "Benito Juárez", 30, "75%", "$2,100.00"]);
+    expect(accionDeHerramienta("origen_clientes", { desde: "2026-12-01", hasta: "2026-12-16" })).toEqual({ etiqueta: "Abrir origen de clientes", href: "/reportes?vista=origen&desde=2026-12-01&hasta=2026-12-16" });
   });
 });
 

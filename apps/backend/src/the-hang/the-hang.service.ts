@@ -5,7 +5,7 @@ import { ReportesService } from "../reportes/reportes.service";
 import { InventarioService } from "../inventario/inventario.service";
 import { hoyEnZona, limiteDelDia } from "../pedidos/ventas-consulta";
 import { CorreoService } from "../correo/correo.service";
-import { FECHA, HERRAMIENTAS, accionDeHerramienta, coincide, recortarParaModelo, resolverSucursal, tablaDeResultado, type SucursalBasica, type TablaChat } from "./the-hang.herramientas";
+import { FECHA, HERRAMIENTAS, accionDeHerramienta, agruparOrigenes, coincide, recortarParaModelo, resolverSucursal, tablaDeResultado, type SucursalBasica, type TablaChat } from "./the-hang.herramientas";
 
 export interface Solicitante { empresaId: string; sucursalId?: string; rol: string }
 export interface MensajeChat { rol: "usuario" | "the-hang"; texto: string }
@@ -109,6 +109,7 @@ export class TheHangService {
       activa
         ? `El usuario tiene activa la sucursal ${sucursales.find((s) => s.id === activa)?.nombre}; úsala salvo que pida otra o todas.`
         : quien.rol === "ADMIN_CORPORATIVO" ? "El usuario está viendo todas las sucursales." : "",
+      "Para \"de dónde vienen los clientes\" (origen, colonia, zona, cómo llegaron) usa origen_clientes: es lo que la tablet le pregunta al cliente al cobrar. Da los principales con su porcentaje y menciona cuántas ventas no tienen dato.",
       "Para leches: el consumo está en insumos (Leche entera, Deslactosada, Avena, Almendra…). Las variantes de un producto (tamaño, leche) aparecen en ventas_por_producto.",
       "El usuario puede adjuntar fotos (conteos físicos, tickets, facturas, pantallas), cuadros de un video, PDFs y hojas de cálculo convertidas a texto: léelos con cuidado y, si lo piden, compáralos con los datos del ERP.",
       "El ERP ya le muestra al usuario una tabla con los datos que consultaste: en tu respuesta da el resumen y lo importante (totales, lo más alto, comparaciones), sin repetir fila por fila. Usa listas cortas con guiones cuando ayude. No uses tablas ni encabezados. Solo puedes consultar, no modificar nada.",
@@ -245,6 +246,22 @@ ${nota ? `<p style="margin:0 0 14px">${e(nota).replace(/\n/g, "<br>")}</p>` : ""
             insumo: f.insumo.nombre, sucursal: ctx.sucursales.find((s) => s.id === f.sucursalId)?.nombre, existencia: Number(f.existencia), minimo: Number(f.minimo), unidad: f.insumo.unidadMedida,
           })),
         };
+      }
+      case "origen_clientes": {
+        const { desde, hasta } = rango();
+        const grupos = await this.prisma.pedido.groupBy({
+          by: ["sucursalId", "origenClienteNombre"],
+          where: { empresaId: ctx.quien.empresaId, ...(suc.sucursalId ? { sucursalId: suc.sucursalId } : {}), estado: EstadoPedido.COBRADO, createdAt: { gte: desde, lte: hasta } },
+          _count: { _all: true },
+          _sum: { total: true },
+        });
+        const porSucursal = !suc.sucursalId && new Set(grupos.map((g) => g.sucursalId)).size > 1;
+        const r = agruparOrigenes(
+          grupos.map((g) => ({ sucursal: ctx.sucursales.find((s) => s.id === g.sucursalId)?.nombre ?? "", origen: g.origenClienteNombre, ventas: g._count._all, importe: Number(g._sum.total ?? 0) })),
+          porSucursal,
+        );
+        return { sucursal: nombreSuc, desde: e.desde, hasta: e.hasta, porSucursal, ...r,
+          nota: r.ventasConDato === 0 ? "Ninguna venta del periodo tiene origen: la pregunta se activa en ERP → Reportes → Origen de clientes y la contesta el cajero en la tablet al cobrar." : undefined };
       }
       default:
         return { error: `Herramienta desconocida: ${nombre}` };
